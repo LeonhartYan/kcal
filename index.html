@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.KCAL_V="13";
+<script>window.KCAL_V="14";
 /* 脚本出错或者有文件没加载出来时，在页面上说出来，不然手机上看起来就是“点了没反应” */
 window.addEventListener("error",function(e){var el=e.target,m=el&&(el.tagName==="SCRIPT"||el.tagName==="LINK")?"有文件没加载出来："+String(el.src||el.href).split("/").pop()+"。到“更多”最下面点“检查更新”":e.message?"出错了："+e.message+(e.filename?"（"+e.filename.split("/").pop().split("?")[0]+":"+e.lineno+"）":""):"";if(!m)return;var t=document.getElementById("toast");if(t){t.textContent=m;t.hidden=false}},true);
 window.addEventListener("unhandledrejection",function(e){var t=document.getElementById("toast");if(t){t.textContent="出错了："+((e.reason&&e.reason.message)||e.reason||"");t.hidden=false}});
@@ -25,8 +25,12 @@ try{var t=localStorage.getItem("kcal.theme");t={paper:"manual",deep:"console"}[t
   --f:#a8791c; --c:#2f66a8; --p:#d9541e;
   --bad:#b3261e; --ok:#007a5a;
   --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 正文：无衬线 */
-  --serif:"KDigit","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 标题和粗体：英文 Lora；中文不分粗细都是黑体；数字是无衬线的 Inter */
-  --din:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 数据数字 Inter，其余同粗体 */
+  --serif-d:"KDigit","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 标题和粗体：英文 Lora；中文不分粗细都是黑体；数字是无衬线的 Inter */
+  --serif-a:"KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 同上，但数字也用 Lora：给“数字和英文单词写在一起”的地方用，见 fx.js 末尾 */
+  --serif:var(--serif-d);
+  --din-d:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 数据数字 Inter，其余同粗体 */
+  --din-u:"KNum","Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 数据数字后面只跟着单位（g、kcal）时，单位也用无衬线，和数字一致 */
+  --din:var(--din-d);
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#13213a;--b-ink:#e6edf5;--b-ink2:#a3b4ca;--b-line:#465267;--b-field:#243149;--paper:#222f47;--p-ink:#e6edf5;--p-ink2:#a3b4ca;--p-line:#515d71;--p-field:#344057;--f:#e98d0e;--c:#5e93ca;--p:#ef4a6e;--bad:#ff645f;--ok:#5e93ca}}
 /* 主题：三套浅色、三套深色，都是低饱和的纸面和仪表色；数据色只有浅底和深底两组，都按色弱可辨验过 */
@@ -72,6 +76,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 :focus-visible{outline:3px solid var(--c);outline-offset:2px}
 [hidden]{display:none!important}
+.sd{--serif:var(--serif-a);--din:var(--serif-a)} .su{--din:var(--din-u)}
+.sd > :not(.sd):not(.su),.su > :not(.sd):not(.su){--serif:var(--serif-d);--din:var(--din-d)} /* 只影响这一个元素自己的文字，不往下传 */
 .wrap{max-width:520px;margin:0 auto;padding:0 12px}
 
 /* 顶部 */
@@ -212,7 +218,7 @@ table.t th{font-size:12px;color:var(--ink2);font-weight:700}
 /* 统一的线条和标题规则：3px 墨线开头，1px 墨线收尾，1px 浅线分行；2px 只用在按钮和输入框上 */
 .label,.meal{border:1px solid var(--line);border-bottom-color:var(--ink)}
 /* 面板半透明：底色和背景图案都透得出来，弹窗和底栏仍然不透明 */
-.label,.meal{background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent)}
+.label,.meal{background:color-mix(in srgb,var(--paper) var(--panel-pct,25%),transparent)}
 .label{border-top:3px solid var(--ink)}
 .meal{border-top:0}
 .bar8,.bar4{height:1px}
@@ -249,7 +255,7 @@ body{background:transparent}
 /* 外观页顶上的缩小版预览：底色、图案、面板、三种营养素的颜色 */
 .pv{position:sticky;top:0;z-index:3;height:188px;margin:0 0 14px;border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);background:var(--bg);overflow:hidden}
 .pv-pat{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);opacity:var(--pat-o,.1)}
-.pv-card{position:absolute;left:14px;top:14px;bottom:14px;width:60%;padding:7px 10px;background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);font-size:12px}
+.pv-card{position:absolute;left:14px;top:14px;bottom:14px;width:60%;padding:7px 10px;background:color-mix(in srgb,var(--paper) var(--panel-pct,25%),transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);font-size:12px}
 .pv-n{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 4px}.pv-n .num{font:900 34px/1 var(--din)}.pv-n small{font-weight:700}
 .pv-t{height:5px;background:var(--field);margin-bottom:9px}.pv-t i{display:block;height:100%;background:var(--ink)}
 .pv-m{display:flex;align-items:center;gap:6px;margin-top:6px}.pv-m b{width:44px;white-space:nowrap}.pv-m .sw{width:8px;height:8px;flex:none}.pv-m span{flex:1;height:5px;background:var(--field)}.pv-m span i{display:block;height:100%}
@@ -320,7 +326,7 @@ body{background:transparent}
 }
 
 </style>
-<link rel="stylesheet" href="body.css?v=13">
+<link rel="stylesheet" href="body.css?v=14">
 </head>
 <body>
 <header id="top"></header>
@@ -351,9 +357,9 @@ body{background:transparent}
 </section>
 
 <div id="toast" hidden role="status"></div>
-<script src="i18n.js?v=13"></script>
-<script src="app.js?v=13"></script>
-<script src="body.js?v=13"></script>
-<script src="fx.js?v=13"></script>
+<script src="i18n.js?v=14"></script>
+<script src="app.js?v=14"></script>
+<script src="body.js?v=14"></script>
+<script src="fx.js?v=14"></script>
 </body>
 </html>
