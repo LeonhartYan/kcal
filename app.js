@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '13'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '14'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -396,7 +396,7 @@ function renderTop() {
     ? `<div class="datenav"><button data-act="day" data-d="-1" aria-label="前一天">‹</button><button class="d" data-act="day" data-d="0">${ui.date === dstr() ? '今天 ' + dlabel(ui.date).split(' ')[0] : dlabel(ui.date)}</button><button data-act="day" data-d="1" aria-label="后一天" ${ui.date >= dstr() ? 'disabled style="opacity:.25"' : ''}>›</button></div>${syncBtn}`
     : SUB[ui.tab] ? `<div class="tl"><button class="back" data-act="tab" data-tab="settings" aria-label="返回更多">‹</button><h1>${SUB[ui.tab]}</h1></div>${syncBtn}`
       : `<h1>${titles[ui.tab]}</h1>${syncBtn}`;
-  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab || (SUB[ui.tab] && b.dataset.tab === 'settings'));
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab || (!!SUB[ui.tab] && b.dataset.tab === 'settings')); // 第二个参数必须是布尔值：传 undefined 会变成“来回切换”
 }
 const VIEWS = {};
 function softRender() { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) renderTop(); else render(); }
