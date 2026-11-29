@@ -39,7 +39,7 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 .cy-inbox{font-size:13px;margin:-6px 0 14px;padding:8px 10px;background:var(--field);border-left:3px solid var(--f)}
 
 /* 面板 */
-.cy-panel{background:var(--paper);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);padding:12px 12px 14px;margin:0 0 14px}
+.cy-panel{background:color-mix(in srgb,var(--paper) 50%,transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);padding:12px 12px 14px;margin:0 0 14px}
 .cy-h{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin:0 0 10px}
 .cy-h h2{margin:0;font-family:var(--serif);font-size:20px;font-weight:700}
 .cy-h .link{min-height:0;padding:0;font-size:13px}
