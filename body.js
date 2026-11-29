@@ -84,7 +84,7 @@ function docLine() {
   else if (streak >= 3) pool.push(`连续 ${streak} 天上秤。数据连得上，我才看得准。`);
   if (a0 != null && a1 != null) pool.push(a1 < a0 - 0.05 ? `七天均值比前一周低 ${w(a0 - a1)} ${u}。方向是对的，照旧就行。` : '这一周没怎么动。正常，身体不走直线。睡够，再看一周。');
   if (gi && gi.prog >= 0.25 && !gi.done) pool.push(`目标已经走完 ${Math.round(gi.prog * 100)}%。剩下的路你知道怎么走。`);
-  pool.push('你不用每天都赢，别连着输两天就行。', '数字不骂人，它只是记账。', '慢一点没关系，停下来才要紧。', '今天只需要比上周的你稳一点。');
+  pool.push('模型每个月都在换代，你的身体只有你能升级。', '别的变量轮不到你定，这一个归你。', '本钱不怕涨得慢，怕的是不记账。', '你不用每天都赢，别连着输两天就行。', '慢一点没关系，停下来才要紧。');
   const [y, m, d] = dstr().split('-').map(Number);
   return pool[(y + m * 31 + d) % pool.length];
 }
@@ -163,6 +163,7 @@ function photoBlock() {
 
 /* ---------- 页面 ---------- */
 const FIG = `<svg viewBox="0 0 200 300" fill="rgba(25,230,255,.07)" stroke="#19e6ff" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true">
+  <g fill="none" stroke-width="1"><circle class="spin" cx="100" cy="150" r="96" stroke-dasharray="3 9" opacity=".5"/><circle cx="100" cy="150" r="80" stroke-width=".6" opacity=".3"/><path d="M100 44v12M100 244v12M0 150h12M188 150h12" opacity=".7"/></g>
   <ellipse cx="100" cy="30" rx="15" ry="18"/><path d="M93 47h14v9H93z"/>
   <path d="M66 58h68l10 14-9 40-7 40H72l-7-40-9-40z"/><path d="M72 152h56l5 20-33 9-33-9z"/>
   <path d="M56 72l-12 46-5 52h9l8-50 9-34z"/><path d="M144 72l12 46 5 52h-9l-8-50-9-34z"/>
@@ -171,9 +172,42 @@ const FIG = `<svg viewBox="0 0 200 300" fill="rgba(25,230,255,.07)" stroke="#19e
   <g fill="#19e6ff" stroke="none"><circle cx="63" cy="64" r="3"/><circle cx="137" cy="64" r="3"/><circle cx="44" cy="118" r="2.6"/><circle cx="156" cy="118" r="2.6"/><circle cx="76" cy="172" r="3"/><circle cx="124" cy="172" r="3"/><circle cx="93" cy="238" r="2.6"/><circle cx="107" cy="238" r="2.6"/></g>
   <g stroke="#ff2a6d" stroke-width="1.2" fill="none"><circle cx="100" cy="118" r="11"/><path d="M100 102v8M100 126v8M84 118h8M108 118h8"/></g></svg>`;
 function readout(key, alt) {
-  const m = BMK[key], e = lastWith(key); if (!e) return `<div class="ro ${alt ? 'alt' : ''}"><span class="l">${m[1]}</span><span class="v">–</span><span class="d">没有读数</span></div>`;
+  const m = BMK[key], e = lastWith(key); if (!e) return `<div class="ro ${alt ? 'alt' : ''}" data-act="bodyEntry" role="button" tabindex="0"><span class="l">${m[1]}<i></i></span><span class="v">–</span><span class="d">没有读数</span></div>`;
   const p = lastWith(key, e.date), dlt = p ? bVal(m, e[key]) - bVal(m, p[key]) : null;
-  return `<div class="ro ${alt ? 'alt' : ''}"><span class="l">${m[1]}</span><span class="v ${bFmt(m, e[key]).length > 4 ? 'long' : ''}">${bFmt(m, e[key])}</span><span class="u">${bU(m)}</span><span class="d">${dlt == null ? '首次读数' : `较上次 ${signed(dlt, m[3])}`}</span></div>`;
+  return `<div class="ro ${alt ? 'alt' : ''}" data-act="bodyEntry" role="button" tabindex="0"><span class="l">${m[1]}<i></i></span><span class="v ${bFmt(m, e[key]).length > 4 ? 'long' : ''}">${bFmt(m, e[key])}</span><span class="u">${bU(m)}</span><span class="d">${dlt == null ? '首次读数' : `较上次 ${signed(dlt, m[3])}`}</span></div>`;
+}
+function varsBlock() { // 今天能控制的：只看做没做，不评好坏
+  const t = dstr(), T = dayTotals(t), n = dayItems(t).length, tg = S.settings.targets, burn = burnOf(t), W = bodyList().filter(e => e.weight != null), tw = W.find(e => e.date === t);
+  const cell = (on, name, val, sub, attrs) => `<button class="var ${on ? 'on' : ''}" ${attrs}><span class="lamp" aria-hidden="true"></span><span class="n">${name}</span><span class="v">${val}</span><span class="s">${sub}</span></button>`;
+  const days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)), have = new Set(W.map(e => e.date)), cnt = days.filter(d => have.has(d)).length;
+  let streak = 0; for (let d = have.has(t) ? t : addDays(t, -1); have.has(d); d = addDays(d, -1)) streak++;
+  return `<section class="cy-panel"><div class="cy-h"><h2>今天能控制的</h2><span class="cy-mono">${dlabel(t)}</span></div>
+    <div class="vars">
+      ${cell(!!tw, '上秤', tw ? bFmt(BMK.weight, tw.weight) : '未称', tw ? bUnit() : '点这里录入', 'data-act="bodyEntry"')}
+      ${cell(n > 0, '吃进去的', n ? kc(T.kcal) : '未记', n ? (tg.kcal ? `/ ${kc(tg.kcal)} 千卡` : '千卡') : '去记一笔', 'data-act="tab" data-tab="today"')}
+      ${cell(T.protein > 0, '蛋白质', n ? g1(T.protein) : '–', tg.protein ? `/ ${g1(tg.protein)} g` : 'g', 'data-act="tab" data-tab="today"')}
+      ${cell(burn != null, '消耗掉的', burn != null ? kc(burn) : '没数据', burn != null ? '千卡' : '点这里填', 'data-act="bodyBurn"')}
+    </div>
+    <div class="strip" role="img" aria-label="最近 14 天里有 ${cnt} 天上秤">${days.map(d => `<i class="${have.has(d) ? 'on' : ''} ${d === t ? 'today' : ''}"></i>`).join('')}</div>
+    <div class="cy-dim">最近 14 天上秤 ${cnt} 天${streak > 1 ? `，连续 ${streak} 天` : ''}。最右一格是今天。</div></section>`;
+}
+function capitalBlock() { // 本钱：体重拆成去脂体重和脂肪，看减掉的是哪一部分
+  const L = bodyList().filter(e => e.weight != null && e.bodyFat != null), head = `<div class="cy-h"><h2>本钱</h2><span class="cy-mono">体重 = 去脂体重 + 脂肪</span></div>`;
+  if (!L.length) return `<section class="cy-panel">${head}<p class="cy-dim">有了体重和体脂率，这里会把体重拆开，看减掉的是脂肪还是肌肉。</p></section>`;
+  const at = d => { const w = avgWin('weight', d), f = avgWin('bodyFat', d); return w != null && f != null ? { w, fat: w * f / 100, lean: w * (1 - f / 100) } : null; };
+  const last = L[L.length - 1], gs = S.settings.goals?.weight?.startDate, first = (L.find(e => gs && e.date >= gs) || L[0]).date, now = at(last.date), u = bUnit(), o = v => wOut(v).toFixed(1);
+  const base = dayDiff(first, last.date) >= 13 ? at(addDays(first, 6)) : null;
+  let delta = `<p class="cy-dim">记满两周后，这里会显示脂肪和去脂体重各变了多少。</p>`;
+  if (base) {
+    const dW = now.w - base.w, dF = now.fat - base.fat, dL = now.lean - base.lean, share = dW < -0.3 ? Math.round(clamp01(dF / dW) * 100) : null;
+    delta = `<div class="cmp-diff"><div><b>${signed(wOut(dW))}</b><span>体重 ${u}</span></div><div><b>${signed(wOut(dF))}</b><span>脂肪 ${u}</span></div><div><b>${signed(wOut(dL))}</b><span>去脂体重 ${u}</span></div></div>
+      <div class="g-st">自 ${md(first)} 以来${share != null ? `，减掉的 ${Math.abs(wOut(dW)).toFixed(1)} ${u} 里约 ${share}% 是脂肪。` : '的变化。'}</div>`;
+  }
+  const lp = now.lean / now.w * 100;
+  return `<section class="cy-panel">${head}
+    <div class="cap-bar" role="img" aria-label="去脂体重 ${o(now.lean)} ${u}，脂肪 ${o(now.fat)} ${u}"><span class="lean" style="flex:${lp.toFixed(1)}"></span><span class="fat" style="flex:${(100 - lp).toFixed(1)}"></span></div>
+    <div class="cap-k"><span><i class="lean"></i>去脂体重 <b>${o(now.lean)}</b> ${u}　${lp.toFixed(1)}%</span><span><i class="fat"></i>脂肪 <b>${o(now.fat)}</b> ${u}　${(100 - lp).toFixed(1)}%</span></div>
+    ${delta}<p class="cy-dim" style="margin:8px 0 0">体脂秤靠电流估算，单次读数会飘，这里用的都是七天均值。</p></section>`;
 }
 function viewBody() {
   const L = bodyList(), last = L[L.length - 1], g = S.settings.goals || {}, hasGoal = goalInfo('weight') || goalInfo('bodyFat');
@@ -182,12 +216,16 @@ function viewBody() {
   const fw = lastWith('bodyFat'), fat = fw && fw.weight != null ? `<div><span class="l">脂肪重量</span><span class="v">${wOut(fw.weight * fw.bodyFat / 100).toFixed(1)}</span><span class="u">${bUnit()}</span></div>` : `<div><span class="l">脂肪重量</span><span class="v">–</span></div>`;
   return `<div class="cy">
     <div class="cy-top"><span class="cy-mono">体征扫描 // ${last ? `${last.date} ${src[last.source] || (String(last.source || '').startsWith('ai') ? 'AI 读截图' : '')}` : '等待第一次读数'}</span>${stale > 0 ? `<b>${stale} 天前</b>` : last ? '<b>今天</b>' : ''}</div>
-    <section class="cy-scan"><div class="cy-col">${readout('weight')}${readout('muscle', true)}</div><div class="cy-fig">${FIG}</div><div class="cy-col r">${readout('bodyFat')}${readout('visceral', true)}</div></section>
+    <div class="cy-mani"><i aria-hidden="true"></i><p>AI 时代，身体是你唯一能控制的变量和本钱。</p></div>
+    <div class="cy-hero"><span class="cn tl"></span><span class="cn tr"></span><span class="cn bl"></span><span class="cn br"></span>
+      <section class="cy-scan"><div class="cy-col">${readout('weight')}${readout('muscle', true)}</div><div class="cy-fig">${FIG}</div><div class="cy-col r">${readout('bodyFat')}${readout('visceral', true)}</div></section></div>
     <div class="cy-doc"><span class="w">医嘱</span><p>${esc(docLine())}</p></div>
     <div class="cy-acts"><button class="cy-btn pri" data-act="bodyEntry">录入读数</button><label class="cy-btn">传体脂秤截图<input type="file" accept="image/*" data-in="shot" hidden></label></div>
     ${S.bodyInboxN ? `<div class="cy-inbox">${S.bodyInboxN} 张截图在仓库里等 AI 读取。对任意 AI 说“按 AGENTS.md 读体脂秤截图”。</div>` : ''}
+    ${varsBlock()}
     <section class="cy-panel"><div class="cy-h"><h2>目标</h2><button class="link" data-act="bodyGoals">${hasGoal ? '改目标' : '设目标'}</button></div>
       ${hasGoal ? goalBlock('weight') + goalBlock('bodyFat') : `<p class="cy-dim">定一个体重或体脂率的目标和日期，这里会显示走了多少、比计划快还是慢。</p>`}</section>
+    ${capitalBlock()}
     <section class="cy-panel"><div class="cy-h"><h2>变化</h2><div class="chips" style="margin:0">${[[30, '30 天'], [90, '90 天'], [0, '全部']].map(([n, t]) => `<button class="chip ${(ui.bRange ?? 30) === n ? 'on' : ''}" style="min-height:32px;padding:0 10px;font-size:12px" data-act="bRange" data-n="${n}">${t}</button>`).join('')}</div></div>
       <div class="cy-sub"><i style="background:var(--s1)"></i>体重（${bUnit()}）</div>
       <div class="cy-legend"><span><i style="border-top:1.2px solid var(--s1);opacity:.7"></i>每次读数</span><span><i style="border-top:3px solid var(--s1)"></i>七天均值</span>${g.weight?.target != null ? '<span><i style="border-top:2px dashed var(--s3)"></i>目标</span>' : ''}</div>
@@ -237,6 +275,7 @@ function sheetPhoto() {
 /* ---------- 动作 ---------- */
 Object.assign(ACT, {
   bodyEntry() { sheetBody(); },
+  bodyBurn() { ui.tab = 'today'; ui.date = dstr(); render(); window.scrollTo(0, 0); sheetHealth(); },
   saveBody() {
     const d = $('#b_date').value; if (!/^\d{4}-\d\d-\d\d$/.test(d)) return toast('选一下日期');
     const f = {}; for (const m of BM) { const v = num($('#b_' + m[0]).value); f[m[0]] = v == null ? null : r2(m[4] ? wIn(v) : v); }
