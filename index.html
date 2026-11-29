@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.KCAL_V="14";
+<script>window.KCAL_V="15";
 /* 脚本出错或者有文件没加载出来时，在页面上说出来，不然手机上看起来就是“点了没反应” */
 window.addEventListener("error",function(e){var el=e.target,m=el&&(el.tagName==="SCRIPT"||el.tagName==="LINK")?"有文件没加载出来："+String(el.src||el.href).split("/").pop()+"。到“更多”最下面点“检查更新”":e.message?"出错了："+e.message+(e.filename?"（"+e.filename.split("/").pop().split("?")[0]+":"+e.lineno+"）":""):"";if(!m)return;var t=document.getElementById("toast");if(t){t.textContent=m;t.hidden=false}},true);
 window.addEventListener("unhandledrejection",function(e){var t=document.getElementById("toast");if(t){t.textContent="出错了："+((e.reason&&e.reason.message)||e.reason||"");t.hidden=false}});
@@ -249,7 +249,7 @@ html{font-variant-numeric:lining-nums tabular-nums}
 /* 等高线背景：很淡，慢慢漂 */
 body{background:transparent}
 #topo{position:fixed;left:-8%;top:-8%;width:116%;height:116%;z-index:-1;pointer-events:none;color:var(--ink);animation:topoDrift 150s ease-in-out infinite alternate;will-change:transform}
-@keyframes topoDrift{from{transform:translate3d(-3%,-2%,0) rotate(-1.5deg) scale(1)}to{transform:translate3d(3%,2.5%,0) rotate(1.5deg) scale(1.14)}}
+@keyframes topoDrift{from{transform:translate3d(-3%,-2%,0)}to{transform:translate3d(3%,2.5%,0)}} /* 只平移：以前还带一点旋转和放大，方格、扫描线这类直线图案看起来就是歪的 */
 #topo text{font:500 7px "Helvetica Neue",Arial,sans-serif;fill:currentColor;stroke:var(--bg);stroke-width:3px;paint-order:stroke;text-anchor:middle;dominant-baseline:central}
 .range{width:100%;accent-color:var(--ink);height:32px}
 /* 外观页顶上的缩小版预览：底色、图案、面板、三种营养素的颜色 */
@@ -326,7 +326,7 @@ body{background:transparent}
 }
 
 </style>
-<link rel="stylesheet" href="body.css?v=14">
+<link rel="stylesheet" href="body.css?v=15">
 </head>
 <body>
 <header id="top"></header>
@@ -357,9 +357,9 @@ body{background:transparent}
 </section>
 
 <div id="toast" hidden role="status"></div>
-<script src="i18n.js?v=14"></script>
-<script src="app.js?v=14"></script>
-<script src="body.js?v=14"></script>
-<script src="fx.js?v=14"></script>
+<script src="i18n.js?v=15"></script>
+<script src="app.js?v=15"></script>
+<script src="body.js?v=15"></script>
+<script src="fx.js?v=15"></script>
 </body>
 </html>
