@@ -479,7 +479,7 @@ function renderAmount() {
   if (f.unit === '份') [0.5, 1, 2].forEach(v => chips.push([v, v + ' 份']));
   else { if (sv) chips.push([sv, `1 份 ${trim(sv)}${f.unit}`], [r2(sv / 2), '半份'], [r2(sv * 2), '2 份']); chips.push([100, '100 ' + f.unit]); if (f.pack && f.pack !== sv) chips.push([f.pack, `整包 ${Math.round(f.pack)}${f.unit}`]); }
   const chk = f.n && !f.verified ? (() => { const base = f.unit === '份' ? 1 : (sv || 100), n = calcN(f, base); return `<div class="note">和包装对一下：每${f.unit === '份' ? '份' : (sv ? `份 ${trim(sv)} ${f.unit}` : ` 100 ${f.unit}`)} = <b>${kc(n.kcal)} 千卡</b>，脂肪 ${g1(n.fat)} g，碳水 ${g1(n.carb)} g，蛋白质 ${g1(n.protein)} g。<div class="chips"><button class="chip" data-act="verify">对得上</button><button class="chip" data-act="editFoodFromAmt">数字不对，改一下</button></div></div>`; })() : '';
-  openSheet(`${shHead(esc(f.name || f.barcode || '未命名'))}
+  openSheet(`${shHead(f.name || f.barcode ? `<span class="nm">${esc(f.name || f.barcode)}</span>` : '未命名')}
     <div class="kv">${f.brand ? esc(f.brand) + '　' : ''}来源：${esc(srcName(f.source))}${f.verified ? '，已核对' : ''}${f.sourceNote ? '　' + esc(f.sourceNote) : ''}</div>
     ${a.banner ? `<div class="note">${a.banner}</div>` : ''}
     ${!f.n ? `<div class="note bad">这样食物还没有营养数据。可以先记下吃了多少，数据补全后自动算进去。</div>` : ''}
@@ -532,7 +532,7 @@ function sheetDishes() {
 function sheetDish(id) {
   const x = S.dishes.find(q => q.id === id); if (!x) return; ui.dish = { id, part: ui.dish?.id === id ? ui.dish.part : 1 };
   const t = sum(x.items), k = ui.dish.part;
-  openSheet(`${shHead(esc(x.name))}
+  openSheet(`${shHead(`<span class="nm">${esc(x.name)}</span>`)}
     <div class="list">${x.items.map(it => `<div class="item"><span><span class="nm">${esc(it.name)}</span><span class="sub">${amtText(it)}</span></span><span class="r">${it.n ? kc(it.n.kcal) + ' 千卡' : '等数据'}</span></div>`).join('')}</div>
     <div class="sec">这次吃了多少</div>
     <div class="chips">${[[1, '整份'], [0.5, '一半'], [1 / 3, '三分之一'], [0.25, '四分之一']].map(([v, n]) => `<button class="chip ${Math.abs(v - k) < 1e-6 ? 'on' : ''}" data-act="dishPart" data-v="${v}">${n}</button>`).join('')}</div>
@@ -648,7 +648,7 @@ function viewFoods() {
   const pend = S.pending;
   return `${pend.length ? `<section class="label"><h2>待补全 ${pend.length} 样</h2><div class="bar4"></div>
       <p class="sub">在数据仓库里对任意 AI 说“按 AGENTS.md 把 pending.json 补全”。补好后这里会自动清空。</p>
-      ${pend.map(x => `<div class="row"><span><b>${esc(x.name || '未命名')}</b><br><span class="sub">${x.barcode ? '条码 ' + esc(x.barcode) + '　' : ''}${x.photo || x.photoData ? '有标签照片' : '没有照片'}${x.note ? '　' + esc(x.note) : ''}</span></span><button class="link" data-act="fillPending" data-id="${esc(x.foodId)}">自己填</button></div>`).join('')}</section><p></p>` : ''}
+      ${pend.map(x => `<div class="row"><span><b class="nm">${esc(x.name || '未命名')}</b><br><span class="sub">${x.barcode ? '条码 ' + esc(x.barcode) + '　' : ''}${x.photo || x.photoData ? '有标签照片' : '没有照片'}${x.note ? '　' + esc(x.note) : ''}</span></span><button class="link" data-act="fillPending" data-id="${esc(x.foodId)}">自己填</button></div>`).join('')}</section><p></p>` : ''}
     <input class="inp" data-in="foodQ" placeholder="搜食物库" value="${esc(ui.foodQ)}" autocomplete="off">
     <p></p><section class="label"><div class="row"><h2>共 ${all.length} 样</h2><button class="link" data-act="newFood" style="min-height:0">新建</button></div><div class="bar4"></div>
     <div class="list" id="foodList">${all.map(f => foodRow(f, 'editFood', f.verified ? '已核对' : (f.n ? '未核对' : '待补全'))).join('') || '<p class="sub">没有匹配的食物。</p>'}</div></section>`;
@@ -679,6 +679,8 @@ function viewSettings() {
       <p class="sub">Open Food Facts 和 USDA 查不到时，再用这个地址查一次，主要用来认出 69 开头的国内商品。地址里用 {code} 代表条码，密钥写在地址里，只存在这台手机。</p>
       ${inp('cnUrl', '接口地址', S.local.cnUrl, { ph: 'https://…?key=…&barcode={code}' })}
       <div class="chips"><button class="chip" data-act="cnPreset">填入探数 API 的地址</button></div></section><p></p>
+    <section class="label"><h2>语言 Language</h2><div class="bar4"></div>
+      <div class="chips">${[['auto', '跟随系统'], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<button class="chip ${I18N.pref === v ? 'on' : ''}" data-act="lang" data-v="${v}" ${v === 'auto' ? '' : 'data-noi18n'}>${t}</button>`).join('')}</div></section><p></p>
     <section class="label"><h2>备份</h2><div class="bar4"></div>
       <div class="meal-f" style="border:0"><button class="btn" data-act="export">导出全部数据</button><label class="btn">导入<input type="file" accept="application/json,.json" data-in="import" hidden></label></div></section>`;
 }
@@ -747,6 +749,7 @@ const ACT = {
   tab(el) { ui.tab = el.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); },
   day(el) { const k = +el.dataset.d; ui.date = k === 0 ? dstr() : addDays(ui.date, k); if (ui.date > dstr()) ui.date = dstr(); render(); },
   closeSheet,
+  lang(el) { I18N.set(el.dataset.v); },
   noticeOk() { delete S.notice; save(); render(); },
   syncNow() { if (!ghOn()) { ui.tab = 'settings'; render(); return; } if (S.lastErr) toast(S.lastErr); sync(); },
   add(el) { sheetAdd(el.dataset.meal); },
