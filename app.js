@@ -42,7 +42,7 @@ const blank = () => ({
   v: 1,
   settings: { targets: { kcal: null, protein: null, fat: null, carb: null }, sprayG: null, sprayOil: 'oil:olive', goals: { weight: null, bodyFat: null }, unit: 'kg', updated: null },
   local: { gh: { owner: '', repo: '', branch: 'main', token: '', private: null }, usdaKey: '', cnUrl: '' }, // 只留在这台手机，不会同步出去
-  foods: {}, dishes: [], pending: [], logs: {}, health: {}, body: [], bodyInboxN: 0, photoDirty: {}, photoDel: [], shas: {}, dirty: {}, inboxSeen: [], lastSync: null, lastErr: null,
+  foods: {}, dishes: [], pending: [], logs: {}, health: {}, body: [], bodyInboxN: 0, shas: {}, dirty: {}, inboxSeen: [], lastSync: null, lastErr: null,
 });
 let S = load();
 function load() {
@@ -269,7 +269,7 @@ function serialize(path) {
   if (path === P.settings) return out({ version: 1, ...S.settings });
   if (path === P.body) return out({ version: 1, entries: S.body });
   let m = /^log\/(\d{4}-\d\d-\d\d)\.json$/.exec(path);
-  if (m) { const l = S.logs[m[1]]; return l ? out({ version: 1, date: m[1], totals: dayTotals(m[1]), meals: l.meals, updated: l.updated }) : null; }
+  if (m) { const l = S.logs[m[1]]; if (!l) return null; const { date, meals, updated, totals, version, ...rest } = l; return out({ version: 1, date: m[1], totals: dayTotals(m[1]), meals, updated, ...rest }); } // rest：保留别的 AI 写的额外字段，比如 complete
   m = /^health\/(\d{4}-\d\d-\d\d)\.json$/.exec(path);
   if (m) return S.health[m[1]] ? out(S.health[m[1]]) : null;
   return null;
@@ -331,7 +331,7 @@ async function sync() {
       const g = S.local.gh, r = await fetch(`https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json' } });
       if (r.ok) { const j = await r.json(); if (typeof j.private === 'boolean') g.private = j.private; }
     }
-    const [root, logs, health, inbox, bodyInbox, photos] = await Promise.all([ghList(''), ghList('log'), ghList('health'), ghList('health/inbox'), ghList('body/inbox'), ghList('body/photos')]);
+    const [root, logs, health, inbox, bodyInbox] = await Promise.all([ghList(''), ghList('log'), ghList('health'), ghList('health/inbox'), ghList('body/inbox')]);
     S.bodyInboxN = bodyInbox.filter(f => /\.(jpe?g|png)$/i.test(f.name)).length;
     const dated = /^\d{4}-\d\d-\d\d\.json$/, want = [];
     for (const f of root) if ([P.foods, P.pending, P.dishes, P.settings, P.body].includes(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
@@ -350,7 +350,6 @@ async function sync() {
       ghReq('DELETE', f.path, { message: `app: 已读入 ${f.name}`, sha: f.sha }).catch(() => { });
     }
     backfill();
-    if (typeof syncPhotos === 'function') await syncPhotos(photos);
     for (const p of Object.keys(S.dirty)) await pushOne(p);
     S.lastSync = nowISO(); S.lastErr = null;
   } catch (e) { S.lastErr = e.name === 'TypeError' ? '连不上 GitHub，稍后会再试' : e.message; }
@@ -597,7 +596,7 @@ function viewTrend() {
   days.forEach((x, i) => {
     const cx = L + pw * i + pw / 2, on = x.d === sel.d;
     if (on) svg += `<rect x="${cx - pw / 2}" y="${T}" width="${pw}" height="${H - T - B}" fill="var(--field)"/>`;
-    if (x.has) { const yy = y(x.kcal), hh = H - B - yy, rr = Math.min(3, bw / 2, hh); svg += `<path d="M${cx - bw / 2},${H - B} v${-(hh - rr)} q0,${-rr} ${rr},${-rr} h${bw - 2 * rr} q${rr},0 ${rr},${rr} v${hh - rr} z" fill="var(--p)" opacity="${on ? 1 : .6}"/>`; }
+    if (x.has) { const yy = y(x.kcal), hh = H - B - yy, rr = Math.min(3, bw / 2, hh); svg += `<path d="M${cx - bw / 2},${H - B} v${-(hh - rr)} q0,${-rr} ${rr},${-rr} h${bw - 2 * rr} q${rr},0 ${rr},${rr} v${hh - rr} z" fill="var(--c)" opacity="${on ? 1 : .6}"/>`; }
     if (x.burn != null) svg += `<line x1="${cx - pw / 2 + 1}" x2="${cx + pw / 2 - 1}" y1="${y(x.burn)}" y2="${y(x.burn)}" stroke="var(--ink)" stroke-width="3"/>`;
     const [, m, dd] = x.d.split('-').map(Number), every = N > 14 ? 5 : N > 7 ? 2 : 1;
     if ((N - 1 - i) % every === 0) svg += `<text x="${cx}" y="${H - 7}" text-anchor="middle" font-size="10" fill="var(--ink2)" font-weight="${on ? 800 : 400}">${dd === 1 || i === 0 ? m + '/' + dd : dd}</text>`;
@@ -655,7 +654,7 @@ function viewSettings() {
       <p class="sub">填好之后，记录会存成仓库里的 JSON 文件，任何 AI 都能读写。令牌只留在这台手机上。</p>
       <div class="grid2">${inp('gh.owner', '用户名', g.owner)}${inp('gh.repo', '仓库名', g.repo, { ph: 'kcal-data' })}</div>
       ${inp('gh.token', '访问令牌', g.token, { type: 'password', ph: 'github_pat_…' })}
-      ${g.private === false ? '<div class="note bad">这个仓库是公开的，里面的饮食和身体记录任何人都能看到。照片和截图不会上传。请换成私有仓库。</div>' : ''}
+      ${g.private === false ? '<div class="note bad">这个仓库是公开的，里面的饮食和身体记录任何人都能看到。体脂秤截图不会上传。请换成私有仓库。</div>' : ''}
       <p></p><button class="btn pri wide" data-act="connect">保存并同步</button>
       <p class="kv">${!ghOn() ? '现在只存在这台手机的浏览器里。' : S.lastErr ? '上次同步失败：' + esc(S.lastErr) : S.lastSync ? '上次同步：' + new Date(S.lastSync).toLocaleString('zh-CN') : '还没同步过'}</p></section><p></p>
     <section class="label"><h2>USDA 密钥</h2><div class="bar4"></div>
@@ -808,7 +807,7 @@ const ACT = {
     S.shas = {}; save(); sync();
   },
   cnPreset() { S.local.cnUrl = 'https://api.tanshuapi.com/api/barcode/v1/index?key=把这里换成你的key&barcode={code}'; save(); render(); toast('把地址里的 key 换成你自己的'); },
-  export() { const { local, shas, dirty, inboxSeen, photoDirty, photoDel, bodyInboxN, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  export() { const { local, shas, dirty, inboxSeen, bodyInboxN, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = ACT[el.dataset.act]; if (fn) fn(el, e); });
 document.addEventListener('input', e => {

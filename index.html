@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>千卡账本</title>
-<meta name="theme-color" content="#eef0ee" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#f4f1e8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1219" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
@@ -16,17 +16,19 @@
 <style>
 :root{
   color-scheme: light;
-  --bg:#eef0ee; --paper:#ffffff; --ink:#000000; --ink2:#5c5f5c; --line:#d5d8d5; --field:#f4f5f4;
-  --p:#257de0; --f:#f47230; --c:#00b894;
-  --bad:#b3261e; --ok:#0a6b3d;
+  --bg:#f4f1e8; --paper:#fbf9f3; --ink:#1d1c19; --ink2:#5c5850; --line:#d3ccbc; --field:#efebdf;
+  --f:#d55e00; --c:#0072b2; --p:#007a5a;
+  --bad:#b3261e; --ok:#007a5a;
   --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif;
+  --serif:"Iowan Old Style",ui-serif,"New York",Georgia,"Songti SC","Noto Serif CJK SC",serif;
+  --din:"DIN Condensed","Avenir Next Condensed","Arial Narrow","Helvetica Neue",sans-serif;
 }
 @media (prefers-color-scheme: dark){
   :root{
     color-scheme: dark;
-    --bg:#111111; --paper:#191919; --ink:#efefef; --ink2:#9c9c9c; --line:#333333; --field:#232323;
-    --p:#338ced; --f:#e76624; --c:#00a888;
-    --bad:#ff8a80; --ok:#5fd39a;
+    --bg:#0d1219; --paper:#141b25; --ink:#ece7da; --ink2:#9ca3ad; --line:#2a3341; --field:#1b2430;
+    --f:#d28e05; --c:#4a9fd8; --p:#d6689f;
+    --bad:#ff8a80; --ok:#7fd1ae;
   }
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -35,7 +37,7 @@ html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font)
 body{min-height:100dvh;padding:env(safe-area-inset-top) 0 calc(84px + env(safe-area-inset-bottom)) 0}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
-:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+:focus-visible{outline:3px solid var(--c);outline-offset:2px}
 [hidden]{display:none!important}
 .wrap{max-width:520px;margin:0 auto;padding:0 12px}
 
@@ -164,7 +166,7 @@ textarea.inp{min-height:70px}
 .chart{width:100%;height:auto;display:block;touch-action:manipulation}
 .legend{display:flex;gap:14px;font-size:13px;margin:4px 0 2px;flex-wrap:wrap}
 .legend span{display:inline-flex;align-items:center;gap:6px}
-.lg-bar{width:10px;height:12px;background:var(--p);border-radius:2px 2px 0 0}
+.lg-bar{width:10px;height:12px;background:var(--c);border-radius:2px 2px 0 0}
 .lg-tick{width:14px;height:3px;background:var(--ink)}
 .lg-dash{width:14px;border-top:2px dashed var(--ink2)}
 table.t{width:100%;border-collapse:collapse;font-size:14px}
