@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '16'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '17'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -752,7 +752,8 @@ function viewFoods() {
 function viewSettings() {
   const s = S.settings, g = S.local.gh, t = s.targets;
   const inp = (key, label, val, o = {}) => `<div><label class="f" for="s_${key}">${label}</label><input class="inp" id="s_${key}" data-set="${key}" value="${esc(val ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${o.ph || ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
-  return `<section class="label"><button class="tapline" style="border-top:0" data-act="tab" data-tab="foods"><span><b>食物库</b> <span class="sub">${Object.values(S.foods).filter(f => !f.del).length} 样${S.pending.length ? '，' + S.pending.length + ' 样待补全' : ''}</span></span><span class="go">打开</span></button></section><p></p>
+  return `<section class="label"><button class="tapline" style="border-top:0" data-act="tab" data-tab="foods"><span><b>食物库</b> <span class="sub">${Object.values(S.foods).filter(f => !f.del).length} 样${S.pending.length ? '，' + S.pending.length + ' 样待补全' : ''}</span></span><span class="go">打开</span></button>
+      <button class="tapline" data-act="tab" data-tab="tag"><span><b>抄价签</b> <span class="sub">把价签上的字认出来，复制给 AI</span></span><span class="go">打开</span></button></section><p></p>
     ${typeof fxSettingsHtml === 'function' ? fxSettingsHtml() : ''}
     <section class="label"><h2>每日目标</h2><div class="bar4"></div>
       <p class="sub">数字由你自己定，也可以让 AI 按数据仓库里的 AGENTS.md 来改，改了这里会有提示。不填的那一项只记录，不画进度条。</p>
@@ -798,7 +799,9 @@ function getDetector() {
   })().catch(e => { detectorP = null; throw e; });
 }
 const scanMsg = t => { $('#scanMsg').textContent = t; };
-async function scanOpen() {
+const scanDone = code => (scan.then || onBarcode)(code); // 一般是去查这个商品；“抄价签”打开扫码时只要这串数字
+async function scanOpen(then = null) {
+  scan.then = typeof then === 'function' ? then : null;
   closeSheet(); $('#scanner').hidden = false; $('#scanCode').value = ''; scan.on = true; scan.last = ''; scanMsg('正在打开摄像头…');
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw new Error('这个浏览器不给网页用摄像头');
@@ -812,7 +815,7 @@ async function scanOpen() {
       if (busy || ts - lastT < 140 || v.readyState < 2) return; busy = true; lastT = ts;
       try {
         const hit = (await det.detect(v)).map(r => normCode(r.rawValue, r.format)).find(gtinOk);
-        if (hit) { if (hit === scan.last) { scanClose(); onBarcode(hit); return; } scan.last = hit; } // 连续两帧读到同一个码才算数
+        if (hit) { if (hit === scan.last) { scanClose(); scanDone(hit); return; } scan.last = hit; } // 连续两帧读到同一个码才算数
       } catch { } finally { busy = false; }
     };
     scan.raf = requestAnimationFrame(tick);
@@ -822,7 +825,7 @@ function scanStop() { cancelAnimationFrame(scan.raf); scan.stream?.getTracks().f
 function scanClose() { scan.on = false; scanStop(); $('#scanner').hidden = true; }
 async function scanFromPhoto(file) {
   scanMsg('正在识别照片…');
-  try { const det = await getDetector(), bmp = await createImageBitmap(file), hit = (await det.detect(bmp)).map(r => normCode(r.rawValue, r.format)).find(gtinOk); if (hit) { scanClose(); onBarcode(hit); } else scanMsg('照片里没认出条码。靠近一点、别反光，再拍一次，或者手动输入。'); }
+  try { const det = await getDetector(), bmp = await createImageBitmap(file), hit = (await det.detect(bmp)).map(r => normCode(r.rawValue, r.format)).find(gtinOk); if (hit) { scanClose(); scanDone(hit); } else scanMsg('照片里没认出条码。靠近一点、别反光，再拍一次，或者手动输入。'); }
   catch (e) { scanMsg('识别失败：' + (e.message || e.name)); }
 }
 async function onBarcode(code) {
@@ -976,7 +979,7 @@ document.addEventListener('change', async e => {
   if (el.dataset.in === 'photo' && el.files[0]) { try { ui.form.photo = await shrinkPhoto(el.files[0]); $('#photoBtn').firstChild.textContent = '已拍好，点这里重拍'; } catch { toast('照片读不出来'); } }
   if (el.dataset.in === 'import' && el.files[0]) { try { const d = JSON.parse(await el.files[0].text()); if (!d.logs || !d.foods) throw 0; S = Object.assign(blank(), d, { local: S.local }); for (const f of SEED) if (!S.foods[f.id]) S.foods[f.id] = f; save(); render(); toast('导入完成'); } catch { toast('这不是本应用导出的备份文件'); } }
 });
-$('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = normCode($('#scanCode').value); if (c.length < 8) return scanMsg('条码至少 8 位数字'); if (!gtinOk(c)) return scanMsg('这串数字的校验位不对，可能输错了一位，再看一眼'); scanClose(); onBarcode(c); });
+$('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = normCode($('#scanCode').value); if (c.length < 8) return scanMsg('条码至少 8 位数字'); if (!gtinOk(c)) return scanMsg('这串数字的校验位不对，可能输错了一位，再看一眼'); scanClose(); scanDone(c); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
 
 /* ---------- 启动 ---------- */
