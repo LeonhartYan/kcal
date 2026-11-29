@@ -32,7 +32,7 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 /* 医嘱 */
 .cy-doc{margin:8px 0 14px;padding:12px 0;border-top:1px solid var(--ink);border-bottom:1px solid var(--ink)}
 .cy-doc .w{font-size:12px;color:var(--ink2);font-weight:700;letter-spacing:2px;display:block;margin-bottom:4px}
-.cy-doc p{margin:0;font-family:var(--serif);font-size:17px;line-height:1.55;font-weight:400;text-wrap:balance}
+.cy-doc p{margin:0;font-size:17px;line-height:1.55;font-weight:400;text-wrap:balance}
 
 .cy-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 14px}
 .cy-acts .btn{padding:0 8px;font-size:15px;cursor:pointer}
@@ -69,7 +69,7 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 .var.on .lamp{background:var(--ink)}
 .var .n{display:block;font-size:12px;color:var(--ink2)}
 .var .v{font-family:var(--din);font-size:26px;font-weight:700;line-height:1.1}
-.var:not(.on) .v{font-family:var(--font);font-size:18px;color:var(--ink2)}
+.var:not(.on) .v{font-size:18px;color:var(--ink2);font-weight:700;letter-spacing:0}
 .var .s{display:block;font-size:12px;color:var(--ink2)}
 .strip{display:grid;grid-template-columns:repeat(14,1fr);gap:4px;margin:14px 0 6px}
 .strip i{height:12px;border:1px solid var(--ink)}
