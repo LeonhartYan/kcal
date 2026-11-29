@@ -23,24 +23,32 @@
   --f:#a8791c; --c:#2f66a8; --p:#d9541e;
   --bad:#b3261e; --ok:#007a5a;
   --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 正文：无衬线 */
-  --serif:"KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 标题和粗体：英文 Lora，中文霞鹜文楷 TC */
+  --serif:"KDigit","KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 标题和粗体：英文 Lora，中文霞鹜文楷 TC，数字仍是无衬线的 Inter */
   --din:"KNum","KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 数据数字 Inter，其余同粗体 */
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}}
+@media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#0d1219;--b-ink:#ece7da;--b-ink2:#9ca3ad;--b-line:#2a3341;--b-field:#1b2430;--paper:#141b25;--p-ink:#ece7da;--p-ink2:#9ca3ad;--p-line:#2a3341;--p-field:#1b2430;--f:#e17a2e;--c:#5f93cf;--p:#cf3b5c;--bad:#ff8a80;--ok:#5f93cf}}
 /* 主题：三套浅色、三套深色，都是低饱和的纸面和仪表色；数据色只有浅底和深底两组，都按色弱可辨验过 */
-[data-theme=paper]{color-scheme:light;--bg:#f4f1e8;--paper:#fbf9f3;--ink:#1d1c19;--ink2:#5c5850;--line:#d3ccbc;--field:#efebdf;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
-[data-theme=lunar]{color-scheme:light;--bg:#e9eaeb;--paper:#f5f5f4;--ink:#1b1d20;--ink2:#585d63;--line:#c9cccf;--field:#e2e4e6;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
-[data-theme=sand]{color-scheme:light;--bg:#e6dccb;--paper:#f1e9db;--ink:#2a231a;--ink2:#6a5f50;--line:#c9bca6;--field:#e0d5c2;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
-[data-theme=sun]{color-scheme:light;--bg:#f3e3b8;--paper:#faefd0;--ink:#2b1d06;--ink2:#6d5a35;--line:#dcc68f;--field:#eedfae;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
-[data-theme=orange]{color-scheme:light;--bg:#f6dcc0;--paper:#fbe8d2;--ink:#2c1808;--ink2:#73553a;--line:#e2bf98;--field:#f1d3b3;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
-[data-theme=deep]{color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=hull]{color-scheme:dark;--bg:#15171a;--paper:#1d2024;--ink:#e6e3dc;--ink2:#a0a29f;--line:#33373c;--field:#25292e;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=tundra]{color-scheme:dark;--bg:#171a14;--paper:#1f231b;--ink:#e7e4d6;--ink2:#a3a595;--line:#353a2e;--field:#272c22;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=mars]{color-scheme:dark;--bg:#1f1310;--paper:#2a1a15;--ink:#f0dfd0;--ink2:#b89a88;--line:#4a2e25;--field:#33201a;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=red]{color-scheme:dark;--bg:#240d0f;--paper:#2f1416;--ink:#f4dedd;--ink2:#c09a98;--line:#55282b;--field:#3a191c;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=pluto]{color-scheme:dark;--bg:#12161c;--paper:#1a2028;--ink:#dfe6ea;--ink2:#94a1ab;--line:#2c3742;--field:#222a33;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=andromeda]{color-scheme:dark;--bg:#15121f;--paper:#1d1a2b;--ink:#e8e3f2;--ink2:#a49db8;--line:#332d47;--field:#262238;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
-[data-theme=blackhole]{color-scheme:dark;--bg:#000000;--paper:#0b0a09;--ink:#f3e9d8;--ink2:#a3998a;--line:#2a2622;--field:#151311;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+:root{color-scheme:light;--bg:#f4f1e8;--b-ink:#1d1c19;--b-ink2:#5c5850;--b-line:#d3ccbc;--b-field:#efebdf;--paper:#fbf9f3;--p-ink:#1d1c19;--p-ink2:#5c5850;--p-line:#d3ccbc;--p-field:#efebdf;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=paper]{color-scheme:light;--bg:#f4f1e8;--b-ink:#1d1c19;--b-ink2:#5c5850;--b-line:#d3ccbc;--b-field:#efebdf;--paper:#fbf9f3;--p-ink:#1d1c19;--p-ink2:#5c5850;--p-line:#d3ccbc;--p-field:#efebdf;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=lunar]{color-scheme:light;--bg:#e9eaeb;--b-ink:#1b1d20;--b-ink2:#585d63;--b-line:#c9cccf;--b-field:#e2e4e6;--paper:#f7f7f6;--p-ink:#1b1d20;--p-ink2:#585d63;--p-line:#c9cccf;--p-field:#e2e4e6;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=pluto]{color-scheme:light;--bg:#cfd6ea;--b-ink:#161b2b;--b-ink2:#4a536b;--b-line:#aab4d0;--b-field:#c2cade;--paper:#f7f8fd;--p-ink:#161b2b;--p-ink2:#535c74;--p-line:#d3d9ea;--p-field:#e6eaf5;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=sun]{color-scheme:light;--bg:#f4c430;--b-ink:#1c1600;--b-ink2:#5a4a00;--b-line:#cfa000;--b-field:#e8b61b;--paper:#fffbea;--p-ink:#1c1600;--p-ink2:#6a5c2e;--p-line:#ecdfae;--p-field:#f8f0cf;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=saturn]{color-scheme:light;--bg:#e3a358;--b-ink:#1f1505;--b-ink2:#4a3615;--b-line:#c1853a;--b-field:#d6953f;--paper:#fdf6ea;--p-ink:#1f1505;--p-ink2:#6b5a41;--p-line:#e6d6bb;--p-field:#f4e9d6;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=mars]{color-scheme:light;--bg:#b8452e;--b-ink:#fff5ec;--b-ink2:#ffe4d8;--b-line:#d97862;--b-field:#a53c27;--paper:#fff4ec;--p-ink:#2a120b;--p-ink2:#7a5548;--p-line:#efcfc1;--p-field:#f9e4d9;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=earth]{color-scheme:light;--bg:#2a9d8f;--b-ink:#04201c;--b-ink2:#0f3a35;--b-line:#1f8176;--b-field:#33a99b;--paper:#f1fbf9;--p-ink:#0c2623;--p-ink2:#4c6966;--p-line:#c9e6e1;--p-field:#e0f3f0;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=neptune]{color-scheme:light;--bg:#2f6fd0;--b-ink:#ffffff;--b-ink2:#e6eeff;--b-line:#6f9be6;--b-field:#285fb5;--paper:#f3f7ff;--p-ink:#0d1b33;--p-ink2:#51607a;--p-line:#cfdcf3;--p-field:#e4ecfb;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=andromeda]{color-scheme:light;--bg:#6f55cf;--b-ink:#ffffff;--b-ink2:#ece7ff;--b-line:#a391ea;--b-field:#6049b8;--paper:#f6f3ff;--p-ink:#1a1238;--p-ink2:#5b5380;--p-line:#d9d1f5;--p-field:#e9e4fb;--f:#e0602a;--c:#2f66a8;--p:#b81f3c;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=deep]{color-scheme:dark;--bg:#0d1219;--b-ink:#ece7da;--b-ink2:#9ca3ad;--b-line:#2a3341;--b-field:#1b2430;--paper:#141b25;--p-ink:#ece7da;--p-ink2:#9ca3ad;--p-line:#2a3341;--p-field:#1b2430;--f:#e17a2e;--c:#5f93cf;--p:#cf3b5c;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=blackhole]{color-scheme:dark;--bg:#000000;--b-ink:#f3e9d8;--b-ink2:#a3998a;--b-line:#2a2622;--b-field:#151311;--paper:#0b0a09;--p-ink:#f3e9d8;--p-ink2:#a3998a;--p-line:#2a2622;--p-field:#151311;--f:#e17a2e;--c:#5f93cf;--p:#cf3b5c;--bad:#ff8a80;--ok:#5f93cf}
+/* 页面底色上的东西用 b- 这组颜色，面板里的东西用 p- 这组；这样亮色主题可以整页上色，数据仍然画在浅色面板上 */
+:root{--ink:var(--b-ink);--ink2:var(--b-ink2);--line:var(--b-line);--field:var(--b-field)}
+.label,.meal,.cy-panel,#sheet,#tabs,.note,.cy-inbox{--ink:var(--p-ink);--ink2:var(--p-ink2);--line:var(--p-line);--field:var(--p-field);color:var(--ink)}
+.btn,.chip,.inp{color:var(--p-ink)}
+.btn.pri,.chip.on{background:var(--p-ink);border-color:var(--p-ink);color:var(--paper)}
+#toast{background:var(--p-ink);color:var(--paper)}
+#sync.ok i{background:currentColor}
+@font-face{font-family:"KDigit";src:url(fonts/InterNum-Black.woff) format("woff");font-weight:900;font-display:swap;unicode-range:U+30-39}
+@font-face{font-family:"KDigit";src:url(fonts/InterNum-Bold.woff) format("woff");font-weight:400 700;font-display:swap;unicode-range:U+30-39}
 /* 本地字体：英文和标题用 Gelasio，数据数字用 Inter 的粗体数字子集（unicode-range 限定只管数字） */
 @font-face{font-family:"KSerif";src:url(fonts/Lora-latin.woff) format("woff");font-weight:400 700;font-display:swap}
 @font-face{font-family:"KNum";src:url(fonts/InterNum-Black.woff) format("woff");font-weight:900;font-display:swap;unicode-range:U+20,U+25,U+2B-3A,U+B1,U+BD,U+2212}
@@ -225,7 +233,7 @@ body{background:transparent}
 @keyframes topoDrift{from{transform:translate3d(-3%,-2%,0) rotate(-1.5deg) scale(1)}to{transform:translate3d(3%,2.5%,0) rotate(1.5deg) scale(1.14)}}
 #topo text{font:500 7px "Helvetica Neue",Arial,sans-serif;fill:currentColor;stroke:var(--bg);stroke-width:3px;paint-order:stroke;text-anchor:middle;dominant-baseline:central}
 .range{width:100%;accent-color:var(--ink);height:32px}
-.swatch{display:inline-block;width:12px;height:12px;border:1px solid currentColor;margin-right:6px;vertical-align:-1px}
+.swatch{display:inline-block;width:18px;height:18px;border:1px solid currentColor;margin-right:7px;vertical-align:-4px}
 /* 动效：短、轻、不挡操作 */
 .btn,.chip,.var,.item,.tapline,.link,#tabs button,.inp{transition:background-color .18s ease,color .18s ease,border-color .18s ease,opacity .18s ease,transform .14s ease}
 .btn:active,.chip:active,.var:active,#tabs .scan:active{transform:scale(.97)}
@@ -248,7 +256,7 @@ body{background:transparent}
 /* 电脑端：左侧导航、多栏、弹窗居中，不显示扫码 */
 @media (min-width: 900px){
   body{padding:0 0 48px 220px}
-  #tabs{top:0;bottom:0;right:auto;width:220px;border-top:0;border-right:1px solid var(--ink);padding:20px 0;background:var(--bg)}
+  #tabs{--ink:var(--b-ink);--ink2:var(--b-ink2);--line:var(--b-line);--field:var(--b-field);top:0;bottom:0;right:auto;width:220px;border-top:0;border-right:1px solid var(--ink);padding:20px 0;background:var(--bg)}
   #tabs::before{content:"千卡账本。";display:block;font-family:var(--serif);font-weight:700;font-size:22px;padding:2px 24px 20px}
   #tabs .in{display:flex;flex-direction:column;align-items:stretch;height:auto;max-width:none;margin:0;gap:2px}
   #tabs button{height:48px;text-align:left;padding:0 24px;font-size:16px;cursor:pointer}

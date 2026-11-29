@@ -1,10 +1,11 @@
 'use strict';
 /* 外观：主题切换、等高线背景。两项设置只存在这台设备上（localStorage）。 */
 const FX = (() => {
-  const THEMES = [['auto', '跟随系统'], ['paper', '纸白'], ['lunar', '月球'], ['sand', '沙岩'], ['sun', '太阳'], ['orange', '橙'], ['deep', '深空'], ['hull', '舱壁'], ['tundra', '苔原'], ['mars', '火星'], ['red', '赤红'], ['pluto', '冥王星'], ['andromeda', '仙女座'], ['blackhole', '黑洞']];
-  const SW = {paper: '#fbf9f3', lunar: '#f5f5f4', sand: '#f1e9db', sun: '#faefd0', orange: '#fbe8d2', deep: '#141b25', hull: '#1d2024', tundra: '#1f231b', mars: '#2a1a15', red: '#2f1416', pluto: '#1a2028', andromeda: '#1d1a2b', blackhole: '#0b0a09' };
+  const THEMES = [['auto', '跟随系统'], ['paper', '纸白'], ['lunar', '月球'], ['pluto', '冥王星'], ['sun', '太阳'], ['saturn', '土星'], ['mars', '火星'], ['earth', '地球'], ['neptune', '海王星'], ['andromeda', '仙女座'], ['deep', '深空'], ['blackhole', '黑洞']];
+  const SW = { paper: ['#f4f1e8', '#1d1c19'], lunar: ['#e9eaeb', '#1b1d20'], pluto: ['#cfd6ea', '#161b2b'], sun: ['#f4c430', '#1c1600'], saturn: ['#e3a358', '#1f1505'], mars: ['#b8452e', '#fff5ec'], earth: ['#2a9d8f', '#04201c'], neptune: ['#2f6fd0', '#ffffff'], andromeda: ['#6f55cf', '#ffffff'], deep: ['#0d1219', '#ece7da'], blackhole: ['#000000', '#f3e9d8'] }; // 主题色 / 字色
   const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
   const st = { theme: get('kcal.theme', 'auto'), topo: Math.max(0, Math.min(100, +get('kcal.topo', '35') || 0)) };
+  if (!THEMES.some(t => t[0] === st.theme)) st.theme = 'auto'; // 旧版本里已经去掉的主题
   const mq = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement;
   function applyTheme(anim) {
     if (anim) { root.classList.add('theming'); setTimeout(() => root.classList.remove('theming'), 450); }
@@ -43,7 +44,7 @@ const FX = (() => {
 function fxSettingsHtml() {
   return `<section class="label"><h2>外观</h2><div class="bar4"></div>
     <label class="f">主题</label>
-    <div class="chips">${FX.THEMES.map(([v, n]) => `<button class="chip ${FX.st.theme === v ? 'on' : ''}" data-act="theme" data-v="${v}">${FX.SW[v] ? `<i class="swatch" style="background:${FX.SW[v]}"></i>` : ''}${n}</button>`).join('')}</div>
+    <div class="chips">${FX.THEMES.map(([v, n]) => `<button class="chip ${FX.st.theme === v ? 'on' : ''}" data-act="theme" data-v="${v}">${FX.SW[v] ? `<i class="swatch" style="background:linear-gradient(135deg,${FX.SW[v][0]} 50%,${FX.SW[v][1]} 50%)"></i>` : ''}${n}</button>`).join('')}</div>
     <label class="f" for="topoR">等高线背景　<span id="topoV">${FX.st.topo ? FX.st.topo : '已隐藏'}</span></label>
     <input type="range" id="topoR" class="range" min="0" max="100" step="5" value="${FX.st.topo}" data-in="topo">
     <p class="sub">背景里一层很淡、慢慢移动的等高线。往右更明显，拖到最左就是隐藏。</p></section><p></p>`;
