@@ -37,17 +37,18 @@ const SEED = [
 
 /* ---------- 状态 ---------- */
 const KEY = 'kcal.v1';
-const P = { foods: 'foods.json', pending: 'pending.json', dishes: 'dishes.json', settings: 'settings.json', log: d => `log/${d}.json`, health: d => `health/${d}.json` };
+const P = { body: 'body.json', foods: 'foods.json', pending: 'pending.json', dishes: 'dishes.json', settings: 'settings.json', log: d => `log/${d}.json`, health: d => `health/${d}.json` };
 const blank = () => ({
   v: 1,
-  settings: { targets: { kcal: null, protein: null, fat: null, carb: null }, sprayG: null, sprayOil: 'oil:olive', updated: null },
-  local: { gh: { owner: '', repo: '', branch: 'main', token: '' }, usdaKey: '', cnUrl: '' }, // 只留在这台手机，不会同步出去
-  foods: {}, dishes: [], pending: [], logs: {}, health: {}, shas: {}, dirty: {}, inboxSeen: [], lastSync: null, lastErr: null,
+  settings: { targets: { kcal: null, protein: null, fat: null, carb: null }, sprayG: null, sprayOil: 'oil:olive', goals: { weight: null, bodyFat: null }, unit: 'kg', updated: null },
+  local: { gh: { owner: '', repo: '', branch: 'main', token: '', private: null }, usdaKey: '', cnUrl: '' }, // 只留在这台手机，不会同步出去
+  foods: {}, dishes: [], pending: [], logs: {}, health: {}, body: [], bodyInboxN: 0, photoDirty: {}, photoDel: [], shas: {}, dirty: {}, inboxSeen: [], lastSync: null, lastErr: null,
 });
 let S = load();
 function load() {
   let s = blank();
   try { const raw = localStorage.getItem(KEY); if (raw) s = Object.assign(s, JSON.parse(raw)); } catch { }
+  s.settings = Object.assign(blank().settings, s.settings); s.settings.goals = Object.assign({ weight: null, bodyFat: null }, s.settings.goals);
   for (const f of SEED) if (!s.foods[f.id]) s.foods[f.id] = f;
   return s;
 }
@@ -266,6 +267,7 @@ function serialize(path) {
   if (path === P.pending) return out({ version: 1, items: S.pending.map(({ photoData, ...x }) => x) });
   if (path === P.dishes) return out({ version: 1, dishes: S.dishes });
   if (path === P.settings) return out({ version: 1, ...S.settings });
+  if (path === P.body) return out({ version: 1, entries: S.body });
   let m = /^log\/(\d{4}-\d\d-\d\d)\.json$/.exec(path);
   if (m) { const l = S.logs[m[1]]; return l ? out({ version: 1, date: m[1], totals: dayTotals(m[1]), meals: l.meals, updated: l.updated }) : null; }
   m = /^health\/(\d{4}-\d\d-\d\d)\.json$/.exec(path);
@@ -284,7 +286,11 @@ function applyRemote(path, data) {
     S.pending = mine ? mergeById(S.pending, data.items) : (data.items || []);
     for (const x of S.pending) if (keep[x.id] && !x.photo) x.photoData = keep[x.id];
   } else if (path === P.dishes) S.dishes = mine ? mergeById(S.dishes, data.dishes) : (data.dishes || []);
-  else if (path === P.settings) { const { version, ...rest } = data; if (!mine || stamp(rest) > stamp(S.settings)) S.settings = Object.assign(blank().settings, rest); }
+  else if (path === P.body) {
+    const m = new Map(); for (const x of [...(mine ? S.body : []), ...(data.entries || [])]) { if (!x?.date) continue; const o = m.get(x.date); if (!o || stamp(x) >= stamp(o)) m.set(x.date, x); }
+    S.body = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  else if (path === P.settings) { const { version, ...rest } = data; if (!mine || stamp(rest) > stamp(S.settings)) { S.settings = Object.assign(blank().settings, rest); S.settings.goals = Object.assign({ weight: null, bodyFat: null }, S.settings.goals); } }
   else if (path.startsWith('log/')) {
     const d = path.slice(4, 14), r = normLog(data, d);
     if (mine && S.logs[d]) { for (const [m] of MEALS) r.meals[m] = mergeById(S.logs[d].meals[m], r.meals[m]); r.updated = nowISO(); }
@@ -321,9 +327,14 @@ async function sync() {
   if (!ghOn()) return; if (syncing) { again = true; return; }
   syncing = true; renderTop();
   try {
-    const [root, logs, health, inbox] = await Promise.all([ghList(''), ghList('log'), ghList('health'), ghList('health/inbox')]);
+    if (S.local.gh.private == null) { // 公开仓库不上传照片和截图
+      const g = S.local.gh, r = await fetch(`https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json' } });
+      if (r.ok) { const j = await r.json(); if (typeof j.private === 'boolean') g.private = j.private; }
+    }
+    const [root, logs, health, inbox, bodyInbox, photos] = await Promise.all([ghList(''), ghList('log'), ghList('health'), ghList('health/inbox'), ghList('body/inbox'), ghList('body/photos')]);
+    S.bodyInboxN = bodyInbox.filter(f => /\.(jpe?g|png)$/i.test(f.name)).length;
     const dated = /^\d{4}-\d\d-\d\d\.json$/, want = [];
-    for (const f of root) if ([P.foods, P.pending, P.dishes, P.settings].includes(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
+    for (const f of root) if ([P.foods, P.pending, P.dishes, P.settings, P.body].includes(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
     for (const f of [...logs, ...health]) if (dated.test(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
     await pool(want, 6, async p => { const r = await ghGet(p); if (r) { applyRemote(p, r.data); S.shas[p] = r.sha; } });
     for (const f of inbox.sort((a, b) => a.name.localeCompare(b.name))) { // 快捷指令投进来的健康数据
@@ -331,12 +342,15 @@ async function sync() {
       let r = null; try { r = await ghGet(f.path); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
       for (const x of (r ? (Array.isArray(r.data) ? r.data : r.data.days || [r.data]) : [])) {
         const d = String(x.date || '').slice(0, 10);
-        if (/^\d{4}-\d\d-\d\d$/.test(d)) { S.health[d] = { date: d, active: num(x.active), basal: num(x.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(d)] = true; }
+        if (!/^\d{4}-\d\d-\d\d$/.test(d)) continue;
+        if (num(x.active) != null || num(x.basal) != null) { S.health[d] = { date: d, active: num(x.active), basal: num(x.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(d)] = true; }
+        if (typeof bodyFromShortcut === 'function') bodyFromShortcut(d, x);
       }
       S.inboxSeen = [...S.inboxSeen, f.sha].slice(-300);
       ghReq('DELETE', f.path, { message: `app: 已读入 ${f.name}`, sha: f.sha }).catch(() => { });
     }
     backfill();
+    if (typeof syncPhotos === 'function') await syncPhotos(photos);
     for (const p of Object.keys(S.dirty)) await pushOne(p);
     S.lastSync = nowISO(); S.lastErr = null;
   } catch (e) { S.lastErr = e.name === 'TypeError' ? '连不上 GitHub，稍后会再试' : e.message; }
@@ -354,16 +368,18 @@ const shHead = t => `<div class="sh-h"><h3>${t}</h3><button class="x" data-act="
 function renderTop() {
   const st = !ghOn() ? ['', '只存在本机'] : syncing ? ['busy', '同步中'] : S.lastErr ? ['err', '同步失败'] : Object.keys(S.dirty).length ? ['busy', '待同步'] : ['ok', '已同步'];
   const syncBtn = `<button id="sync" class="${st[0]}" data-act="syncNow"><i></i>${st[1]}</button>`;
-  const titles = { trend: '趋势', foods: '食物库', settings: '设置' };
+  const titles = { trend: '趋势', foods: '食物库', settings: '更多', body: '身体' };
   $('#top').innerHTML = ui.tab === 'today'
     ? `<div class="datenav"><button data-act="day" data-d="-1" aria-label="前一天">‹</button><button class="d" data-act="day" data-d="0">${ui.date === dstr() ? '今天 ' + dlabel(ui.date).split(' ')[0] : dlabel(ui.date)}</button><button data-act="day" data-d="1" aria-label="后一天" ${ui.date >= dstr() ? 'disabled style="opacity:.25"' : ''}>›</button></div>${syncBtn}`
     : `<h1>${titles[ui.tab]}</h1>${syncBtn}`;
-  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab);
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab || (ui.tab === 'foods' && b.dataset.tab === 'settings'));
 }
+const VIEWS = {};
 function softRender() { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) renderTop(); else render(); }
 function render() {
   renderTop();
-  $('#view').innerHTML = ({ today: viewToday, trend: viewTrend, foods: viewFoods, settings: viewSettings })[ui.tab]();
+  $('#view').innerHTML = VIEWS[ui.tab]();
+  if (typeof afterRender === 'function') afterRender();
 }
 
 /* 今天 */
@@ -629,7 +645,8 @@ function viewFoods() {
 function viewSettings() {
   const s = S.settings, g = S.local.gh, t = s.targets;
   const inp = (key, label, val, o = {}) => `<div><label class="f" for="s_${key}">${label}</label><input class="inp" id="s_${key}" data-set="${key}" value="${esc(val ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${o.ph || ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
-  return `<section class="label"><h2>每日目标</h2><div class="bar4"></div>
+  return `<section class="label"><button class="tapline" style="border-top:0" data-act="tab" data-tab="foods"><span><b>食物库</b> <span class="sub">${Object.values(S.foods).filter(f => !f.del).length} 样${S.pending.length ? '，' + S.pending.length + ' 样待补全' : ''}</span></span><span class="go">打开</span></button></section><p></p>
+    <section class="label"><h2>每日目标</h2><div class="bar4"></div>
       <p class="sub">数字由你自己定。不填的那一项只记录，不画进度条。</p>
       <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.carb', '碳水 g', trim(t.carb), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div></section><p></p>
     <section class="label"><h2>喷壶</h2><div class="bar4"></div>
@@ -638,6 +655,7 @@ function viewSettings() {
       <p class="sub">填好之后，记录会存成仓库里的 JSON 文件，任何 AI 都能读写。令牌只留在这台手机上。</p>
       <div class="grid2">${inp('gh.owner', '用户名', g.owner)}${inp('gh.repo', '仓库名', g.repo, { ph: 'kcal-data' })}</div>
       ${inp('gh.token', '访问令牌', g.token, { type: 'password', ph: 'github_pat_…' })}
+      ${g.private === false ? '<div class="note bad">这个仓库是公开的，里面的饮食和身体记录任何人都能看到。照片和截图不会上传。请换成私有仓库。</div>' : ''}
       <p></p><button class="btn pri wide" data-act="connect">保存并同步</button>
       <p class="kv">${!ghOn() ? '现在只存在这台手机的浏览器里。' : S.lastErr ? '上次同步失败：' + esc(S.lastErr) : S.lastSync ? '上次同步：' + new Date(S.lastSync).toLocaleString('zh-CN') : '还没同步过'}</p></section><p></p>
     <section class="label"><h2>USDA 密钥</h2><div class="bar4"></div>
@@ -650,6 +668,8 @@ function viewSettings() {
     <section class="label"><h2>备份</h2><div class="bar4"></div>
       <div class="meal-f" style="border:0"><button class="btn" data-act="export">导出全部数据</button><label class="btn">导入<input type="file" accept="application/json,.json" data-in="import" hidden></label></div></section>`;
 }
+
+Object.assign(VIEWS, { today: viewToday, trend: viewTrend, foods: viewFoods, settings: viewSettings });
 
 /* ---------- 扫码 ---------- */
 const scan = { stream: null, on: false, last: '', raf: 0 };
@@ -783,12 +803,12 @@ const ACT = {
   range(el) { ui.range = +el.dataset.n; render(); },
   connect() {
     if (!ghOn()) return toast('用户名、仓库名、令牌都要填');
-    for (const p of [P.foods, P.pending, P.dishes, P.settings]) S.dirty[p] = true;
+    for (const p of [P.foods, P.pending, P.dishes, P.settings, P.body]) S.dirty[p] = true; S.local.gh.private = null;
     for (const d of Object.keys(S.logs)) S.dirty[P.log(d)] = true; for (const d of Object.keys(S.health)) S.dirty[P.health(d)] = true;
     S.shas = {}; save(); sync();
   },
   cnPreset() { S.local.cnUrl = 'https://api.tanshuapi.com/api/barcode/v1/index?key=把这里换成你的key&barcode={code}'; save(); render(); toast('把地址里的 key 换成你自己的'); },
-  export() { const { local, shas, dirty, inboxSeen, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  export() { const { local, shas, dirty, inboxSeen, photoDirty, photoDel, bodyInboxN, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
 };
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = ACT[el.dataset.act]; if (fn) fn(el, e); });
 document.addEventListener('input', e => {
