@@ -1,8 +1,8 @@
 'use strict';
 /* 外观：主题切换、等高线背景。两项设置只存在这台设备上（localStorage）。 */
 const FX = (() => {
-  const THEMES = [['auto', '跟随系统'], ['paper', '纸白'], ['lunar', '月尘'], ['sand', '沙岩'], ['deep', '深空'], ['hull', '舱壁'], ['tundra', '苔原']];
-  const SW = { paper: '#fbf9f3', lunar: '#f5f5f4', sand: '#f1e9db', deep: '#141b25', hull: '#1d2024', tundra: '#1f231b' };
+  const THEMES = [['auto', '跟随系统'], ['paper', '纸白'], ['lunar', '月球'], ['sand', '沙岩'], ['sun', '太阳'], ['orange', '橙'], ['deep', '深空'], ['hull', '舱壁'], ['tundra', '苔原'], ['mars', '火星'], ['red', '赤红'], ['pluto', '冥王星'], ['andromeda', '仙女座'], ['blackhole', '黑洞']];
+  const SW = {paper: '#fbf9f3', lunar: '#f5f5f4', sand: '#f1e9db', sun: '#faefd0', orange: '#fbe8d2', deep: '#141b25', hull: '#1d2024', tundra: '#1f231b', mars: '#2a1a15', red: '#2f1416', pluto: '#1a2028', andromeda: '#1d1a2b', blackhole: '#0b0a09' };
   const get = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, put = (k, v) => { try { localStorage.setItem(k, v); } catch { } };
   const st = { theme: get('kcal.theme', 'auto'), topo: Math.max(0, Math.min(100, +get('kcal.topo', '35') || 0)) };
   const mq = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement;
@@ -17,21 +17,24 @@ const FX = (() => {
     const W = 400, H = 720, c = 12, nx = Math.ceil(W / c) + 1, ny = Math.ceil(H / c) + 1, g = [];
     const f = (x, y) => Math.sin(x * .011 + 1.3) * Math.cos(y * .009 - .4) + .6 * Math.sin((x + y) * .006 + 2.1) + .45 * Math.cos(x * .019 - y * .013 + .7) + .3 * Math.sin(y * .021 + x * .004);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) g.push(f(i * c, j * c));
-    const r = v => Math.round(v * 10) / 10; let d = '';
-    for (let L = -1.8; L <= 1.81; L += .3) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
+    const r = v => Math.round(v * 10) / 10; let d = '', dx = '', tx = '', k = 0;
+    for (let L = -1.8; L <= 1.81; L += .3, k++) for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
       const a = g[j * nx + i], b = g[j * nx + i + 1], q = g[(j + 1) * nx + i + 1], e = g[(j + 1) * nx + i], p = [];
       if ((a < L) !== (b < L)) p.push(r((i + (L - a) / (b - a)) * c) + ',' + j * c);
       if ((b < L) !== (q < L)) p.push((i + 1) * c + ',' + r((j + (L - b) / (q - b)) * c));
       if ((e < L) !== (q < L)) p.push(r((i + (L - e) / (q - e)) * c) + ',' + (j + 1) * c);
       if ((a < L) !== (e < L)) p.push(i * c + ',' + r((j + (L - a) / (e - a)) * c));
-      if (p.length >= 2) d += `M${p[0]}L${p[1]}`; if (p.length === 4) d += `M${p[2]}L${p[3]}`;
+      if (p.length < 2) continue; const seg = `M${p[0]}L${p[1]}` + (p.length === 4 ? `M${p[2]}L${p[3]}` : '');
+      if (k % 3 !== 1) { d += seg; continue; }
+      dx += seg; // 每三条一条计曲线：画粗一点，隔一段标一个高度数字
+      if ((i * 7 + j * 13 + k * 5) % 41 === 0) { const [x1, y1] = p[0].split(',').map(Number), [x2, y2] = p[1].split(',').map(Number); let a = Math.atan2(y2 - y1, x2 - x1) * 180 / Math.PI; if (a > 90) a -= 180; if (a < -90) a += 180; tx += `<text transform="translate(${r((x1 + x2) / 2)} ${r((y1 + y2) / 2)}) rotate(${Math.round(a)})">${(k + 1) * 100}</text>`; }
     }
-    return d;
+    return { d, dx, tx };
   }
   function applyTopo() {
     let el = document.getElementById('topo');
     if (!st.topo) { if (el) el.style.display = 'none'; return; }
-    if (!el) { document.body.insertAdjacentHTML('afterbegin', `<svg id="topo" viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width=".7" vector-effect="non-scaling-stroke" d="${contours()}"/></svg>`); el = document.getElementById('topo'); }
+    if (!el) { const C = contours(); document.body.insertAdjacentHTML('afterbegin', `<svg id="topo" viewBox="0 0 400 720" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width=".6" vector-effect="non-scaling-stroke" d="${C.d}"/><path fill="none" stroke="currentColor" stroke-width="1.1" vector-effect="non-scaling-stroke" d="${C.dx}"/>${C.tx}</svg>`); el = document.getElementById('topo'); }
     el.style.display = ''; el.style.opacity = (st.topo / 100 * .22).toFixed(3);
   }
   applyTheme(false); applyTopo();

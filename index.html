@@ -11,6 +11,8 @@
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <script>try{var t=localStorage.getItem("kcal.theme");if(t&&t!=="auto")document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -18,22 +20,29 @@
 :root{
   color-scheme: light;
   --bg:#f4f1e8; --paper:#fbf9f3; --ink:#1d1c19; --ink2:#5c5850; --line:#d3ccbc; --field:#efebdf;
-  --f:#d55e00; --c:#0072b2; --p:#007a5a;
+  --f:#a8791c; --c:#2f66a8; --p:#d9541e;
   --bad:#b3261e; --ok:#007a5a;
-  --font:"KSerif","Iowan Old Style","New York",ui-serif,Georgia,"PingFang SC","Hiragino Sans GB","Noto Sans SC",sans-serif; /* 英文和正文数字用衬线，中文落到苹方 */
-  --serif:"KSerif","Iowan Old Style",ui-serif,"New York",Georgia,"Songti SC","Noto Serif CJK SC",serif;
-  --din:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC",sans-serif; /* 数据数字：正常宽度的粗体，不用窄体 */
+  --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 正文：无衬线 */
+  --serif:"KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 标题和粗体：英文 Lora，中文霞鹜文楷 TC */
+  --din:"KNum","KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 数据数字 Inter，其余同粗体 */
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#d28e05;--c:#4a9fd8;--p:#d6689f;--bad:#ff8a80;--ok:#7fd1ae}}
+@media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}}
 /* 主题：三套浅色、三套深色，都是低饱和的纸面和仪表色；数据色只有浅底和深底两组，都按色弱可辨验过 */
-[data-theme=paper]{color-scheme:light;--bg:#f4f1e8;--paper:#fbf9f3;--ink:#1d1c19;--ink2:#5c5850;--line:#d3ccbc;--field:#efebdf;--f:#d55e00;--c:#0072b2;--p:#007a5a;--bad:#b3261e;--ok:#007a5a}
-[data-theme=lunar]{color-scheme:light;--bg:#e9eaeb;--paper:#f5f5f4;--ink:#1b1d20;--ink2:#585d63;--line:#c9cccf;--field:#e2e4e6;--f:#d55e00;--c:#0072b2;--p:#007a5a;--bad:#b3261e;--ok:#007a5a}
-[data-theme=sand]{color-scheme:light;--bg:#e6dccb;--paper:#f1e9db;--ink:#2a231a;--ink2:#6a5f50;--line:#c9bca6;--field:#e0d5c2;--f:#d55e00;--c:#0072b2;--p:#007a5a;--bad:#b3261e;--ok:#007a5a}
-[data-theme=deep]{color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#d28e05;--c:#4a9fd8;--p:#d6689f;--bad:#ff8a80;--ok:#7fd1ae}
-[data-theme=hull]{color-scheme:dark;--bg:#15171a;--paper:#1d2024;--ink:#e6e3dc;--ink2:#a0a29f;--line:#33373c;--field:#25292e;--f:#d28e05;--c:#4a9fd8;--p:#d6689f;--bad:#ff8a80;--ok:#7fd1ae}
-[data-theme=tundra]{color-scheme:dark;--bg:#171a14;--paper:#1f231b;--ink:#e7e4d6;--ink2:#a3a595;--line:#353a2e;--field:#272c22;--f:#d28e05;--c:#4a9fd8;--p:#d6689f;--bad:#ff8a80;--ok:#7fd1ae}
+[data-theme=paper]{color-scheme:light;--bg:#f4f1e8;--paper:#fbf9f3;--ink:#1d1c19;--ink2:#5c5850;--line:#d3ccbc;--field:#efebdf;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=lunar]{color-scheme:light;--bg:#e9eaeb;--paper:#f5f5f4;--ink:#1b1d20;--ink2:#585d63;--line:#c9cccf;--field:#e2e4e6;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=sand]{color-scheme:light;--bg:#e6dccb;--paper:#f1e9db;--ink:#2a231a;--ink2:#6a5f50;--line:#c9bca6;--field:#e0d5c2;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=sun]{color-scheme:light;--bg:#f3e3b8;--paper:#faefd0;--ink:#2b1d06;--ink2:#6d5a35;--line:#dcc68f;--field:#eedfae;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=orange]{color-scheme:light;--bg:#f6dcc0;--paper:#fbe8d2;--ink:#2c1808;--ink2:#73553a;--line:#e2bf98;--field:#f1d3b3;--f:#a8791c;--c:#2f66a8;--p:#d9541e;--bad:#b3261e;--ok:#2f66a8}
+[data-theme=deep]{color-scheme:dark;--bg:#0d1219;--paper:#141b25;--ink:#ece7da;--ink2:#9ca3ad;--line:#2a3341;--field:#1b2430;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=hull]{color-scheme:dark;--bg:#15171a;--paper:#1d2024;--ink:#e6e3dc;--ink2:#a0a29f;--line:#33373c;--field:#25292e;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=tundra]{color-scheme:dark;--bg:#171a14;--paper:#1f231b;--ink:#e7e4d6;--ink2:#a3a595;--line:#353a2e;--field:#272c22;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=mars]{color-scheme:dark;--bg:#1f1310;--paper:#2a1a15;--ink:#f0dfd0;--ink2:#b89a88;--line:#4a2e25;--field:#33201a;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=red]{color-scheme:dark;--bg:#240d0f;--paper:#2f1416;--ink:#f4dedd;--ink2:#c09a98;--line:#55282b;--field:#3a191c;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=pluto]{color-scheme:dark;--bg:#12161c;--paper:#1a2028;--ink:#dfe6ea;--ink2:#94a1ab;--line:#2c3742;--field:#222a33;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=andromeda]{color-scheme:dark;--bg:#15121f;--paper:#1d1a2b;--ink:#e8e3f2;--ink2:#a49db8;--line:#332d47;--field:#262238;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
+[data-theme=blackhole]{color-scheme:dark;--bg:#000000;--paper:#0b0a09;--ink:#f3e9d8;--ink2:#a3998a;--line:#2a2622;--field:#151311;--f:#bb8e36;--c:#5f93cf;--p:#e56335;--bad:#ff8a80;--ok:#5f93cf}
 /* 本地字体：英文和标题用 Gelasio，数据数字用 Inter 的粗体数字子集（unicode-range 限定只管数字） */
-@font-face{font-family:"KSerif";src:url(fonts/Gelasio-latin.woff) format("woff");font-weight:400 700;font-display:swap}
+@font-face{font-family:"KSerif";src:url(fonts/Lora-latin.woff) format("woff");font-weight:400 700;font-display:swap}
 @font-face{font-family:"KNum";src:url(fonts/InterNum-Black.woff) format("woff");font-weight:900;font-display:swap;unicode-range:U+20,U+25,U+2B-3A,U+B1,U+BD,U+2212}
 @font-face{font-family:"KNum";src:url(fonts/InterNum-Bold.woff) format("woff");font-weight:400 700;font-display:swap;unicode-range:U+20,U+25,U+2B-3A,U+B1,U+BD,U+2212}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -203,6 +212,9 @@ html[lang=en] .g-bar em::before{content:"plan"}
 .chart text{font-size:12px}
 .datenav{margin-left:-10px}
 #sync{padding:0}
+/* 标题和粗体统一衬线，正文无衬线 */
+h1,h2,h3,b,strong,.btn,.chip,label.f,.sec,.meal-h .t,.datenav .d,.cy-sub,#tabs button.on,#tabs .scan,.tag,.g-nums .now{font-family:var(--serif)}
+.row b,.item .r b,.meal-h .k,.macro .v b,.tapline b,.kv b,.list .r b{font-family:var(--din)}
 /* 大数字用最粗的一档 */
 .big .n,.step .n,.prev b,.amt input{font-weight:900;letter-spacing:-.5px}
 .tapline b,.kv b{font-family:var(--din);font-weight:700}
@@ -210,7 +222,8 @@ html{font-variant-numeric:lining-nums tabular-nums}
 /* 等高线背景：很淡，慢慢漂 */
 body{background:transparent}
 #topo{position:fixed;left:-8%;top:-8%;width:116%;height:116%;z-index:-1;pointer-events:none;color:var(--ink);animation:topoDrift 150s ease-in-out infinite alternate;will-change:transform}
-@keyframes topoDrift{from{transform:translate3d(-3%,-2%,0) rotate(-1.5deg)}to{transform:translate3d(3%,2.5%,0) rotate(1.5deg)}}
+@keyframes topoDrift{from{transform:translate3d(-3%,-2%,0) rotate(-1.5deg) scale(1)}to{transform:translate3d(3%,2.5%,0) rotate(1.5deg) scale(1.14)}}
+#topo text{font:500 7px "Helvetica Neue",Arial,sans-serif;fill:currentColor;stroke:var(--bg);stroke-width:3px;paint-order:stroke;text-anchor:middle;dominant-baseline:central}
 .range{width:100%;accent-color:var(--ink);height:32px}
 .swatch{display:inline-block;width:12px;height:12px;border:1px solid currentColor;margin-right:6px;vertical-align:-1px}
 /* 动效：短、轻、不挡操作 */
