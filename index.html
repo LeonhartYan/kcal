@@ -25,8 +25,12 @@ try{var t=localStorage.getItem("kcal.theme");t={paper:"manual",deep:"console"}[t
   --f:#a8791c; --c:#2f66a8; --p:#d9541e;
   --bad:#b3261e; --ok:#007a5a;
   --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 正文：无衬线 */
-  --serif:"KDigit","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 标题和粗体：英文 Lora；中文不分粗细都是黑体；数字是无衬线的 Inter */
-  --din:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 数据数字 Inter，其余同粗体 */
+  --serif-d:"KDigit","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 标题和粗体：英文 Lora；中文不分粗细都是黑体；数字是无衬线的 Inter */
+  --serif-a:"KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 同上，但数字也用 Lora：给“数字和英文单词写在一起”的地方用，见 fx.js 末尾 */
+  --serif:var(--serif-d);
+  --din-d:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 数据数字 Inter，其余同粗体 */
+  --din-u:"KNum","Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 数据数字后面只跟着单位（g、kcal）时，单位也用无衬线，和数字一致 */
+  --din:var(--din-d);
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#13213a;--b-ink:#e6edf5;--b-ink2:#a3b4ca;--b-line:#465267;--b-field:#243149;--paper:#222f47;--p-ink:#e6edf5;--p-ink2:#a3b4ca;--p-line:#515d71;--p-field:#344057;--f:#e98d0e;--c:#5e93ca;--p:#ef4a6e;--bad:#ff645f;--ok:#5e93ca}}
 /* 主题：三套浅色、三套深色，都是低饱和的纸面和仪表色；数据色只有浅底和深底两组，都按色弱可辨验过 */
@@ -72,6 +76,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;background:none;border:0;padding:0}
 :focus-visible{outline:3px solid var(--c);outline-offset:2px}
 [hidden]{display:none!important}
+.sd{--serif:var(--serif-a);--din:var(--serif-a)} .su{--din:var(--din-u)}
+.sd > :not(.sd):not(.su),.su > :not(.sd):not(.su){--serif:var(--serif-d);--din:var(--din-d)} /* 只影响这一个元素自己的文字，不往下传 */
 .wrap{max-width:520px;margin:0 auto;padding:0 12px}
 
 /* 顶部 */

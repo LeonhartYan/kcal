@@ -127,3 +127,25 @@ document.addEventListener('input', e => {
   else if (k === 'pscale') { out('scaleV', Math.round(v * 100) + '%'); clearTimeout(fxScaleT); fxScaleT = setTimeout(() => FX.setScale(v), 120); }
   else if (k === 'popa') { FX.setOpa(v); out('opaV', v + '%'); }
 });
+
+/* 数字和它身边的字用同一种字体：
+   - 和英文单词写在一起（1% Milk、Nov 28）：数字跟着用衬线的 Lora（类名 sd）
+   - 数据数字后面只跟着单位（330 kcal、7.5 g）：数字仍是无衬线的 Inter，单位也改成无衬线（类名 su）
+   - 只有数字，或者旁边全是中文：不动，数字是无衬线的 Inter */
+(() => {
+  const SEL = '#top, #top *, #view *, #sheetIn *, #toast', UNIT = /\b(kcal|cal|kg|mg|ml|lbs?|oz|cm|g|l)\b/gi;
+  let raf = 0;
+  const pass = () => {
+    raf = 0;
+    for (const el of document.querySelectorAll(SEL)) {
+      if (el.namespaceURI !== 'http://www.w3.org/1999/xhtml') continue;
+      let t = ''; for (const n of el.childNodes) if (n.nodeType === 3) t += n.data;
+      let sd = false, su = false;
+      if (/\d/.test(t) && /[A-Za-z]/.test(t)) { if (!/[A-Za-z]/.test(t.replace(UNIT, '')) && (el.classList.contains('su') || /^"?KNum/.test(getComputedStyle(el).fontFamily))) su = true; else sd = true; }
+      if (sd !== el.classList.contains('sd')) el.classList.toggle('sd', sd);
+      if (su !== el.classList.contains('su')) el.classList.toggle('su', su);
+    }
+  };
+  new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(pass); }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  pass();
+})();
