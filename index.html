@@ -212,7 +212,7 @@ table.t th{font-size:12px;color:var(--ink2);font-weight:700}
 /* 统一的线条和标题规则：3px 墨线开头，1px 墨线收尾，1px 浅线分行；2px 只用在按钮和输入框上 */
 .label,.meal{border:1px solid var(--line);border-bottom-color:var(--ink)}
 /* 面板半透明：底色和背景图案都透得出来，弹窗和底栏仍然不透明 */
-.label,.meal{background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent)}
+.label,.meal{background:color-mix(in srgb,var(--paper) var(--panel-pct,25%),transparent)}
 .label{border-top:3px solid var(--ink)}
 .meal{border-top:0}
 .bar8,.bar4{height:1px}
@@ -249,7 +249,7 @@ body{background:transparent}
 /* 外观页顶上的缩小版预览：底色、图案、面板、三种营养素的颜色 */
 .pv{position:sticky;top:0;z-index:3;height:188px;margin:0 0 14px;border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);background:var(--bg);overflow:hidden}
 .pv-pat{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);opacity:var(--pat-o,.1)}
-.pv-card{position:absolute;left:14px;top:14px;bottom:14px;width:60%;padding:7px 10px;background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);font-size:12px}
+.pv-card{position:absolute;left:14px;top:14px;bottom:14px;width:60%;padding:7px 10px;background:color-mix(in srgb,var(--paper) var(--panel-pct,25%),transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);font-size:12px}
 .pv-n{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 4px}.pv-n .num{font:900 34px/1 var(--din)}.pv-n small{font-weight:700}
 .pv-t{height:5px;background:var(--field);margin-bottom:9px}.pv-t i{display:block;height:100%;background:var(--ink)}
 .pv-m{display:flex;align-items:center;gap:6px;margin-top:6px}.pv-m b{width:44px;white-space:nowrap}.pv-m .sw{width:8px;height:8px;flex:none}.pv-m span{flex:1;height:5px;background:var(--field)}.pv-m span i{display:block;height:100%}
