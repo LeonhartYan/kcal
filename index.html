@@ -10,9 +10,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>try{var t=localStorage.getItem("kcal.theme");t={paper:"manual",deep:"console"}[t]||t;if(t&&t!=="auto")document.documentElement.dataset.theme=t}catch(e){}</script>
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=LXGW+WenKai+TC:wght@400;700&display=swap">
+<script>window.KCAL_V="13";
+/* 脚本出错或者有文件没加载出来时，在页面上说出来，不然手机上看起来就是“点了没反应” */
+window.addEventListener("error",function(e){var el=e.target,m=el&&(el.tagName==="SCRIPT"||el.tagName==="LINK")?"有文件没加载出来："+String(el.src||el.href).split("/").pop()+"。到“更多”最下面点“检查更新”":e.message?"出错了："+e.message+(e.filename?"（"+e.filename.split("/").pop().split("?")[0]+":"+e.lineno+"）":""):"";if(!m)return;var t=document.getElementById("toast");if(t){t.textContent=m;t.hidden=false}},true);
+window.addEventListener("unhandledrejection",function(e){var t=document.getElementById("toast");if(t){t.textContent="出错了："+((e.reason&&e.reason.message)||e.reason||"");t.hidden=false}});
+try{var t=localStorage.getItem("kcal.theme");t={paper:"manual",deep:"console"}[t]||t;if(t&&t!=="auto")document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
@@ -23,8 +25,8 @@
   --f:#a8791c; --c:#2f66a8; --p:#d9541e;
   --bad:#b3261e; --ok:#007a5a;
   --font:"Helvetica Neue",Helvetica,"PingFang SC","Hiragino Sans GB","Noto Sans SC",Arial,sans-serif; /* 正文：无衬线 */
-  --serif:"KDigit","KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 标题和粗体：英文 Lora，中文霞鹜文楷 TC，数字仍是无衬线的 Inter */
-  --din:"KNum","KSerif","LXGW WenKai TC","Songti SC","Noto Serif CJK SC",serif; /* 数据数字 Inter，其余同粗体 */
+  --serif:"KDigit","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 标题和粗体：英文 Lora；中文不分粗细都是黑体；数字是无衬线的 Inter */
+  --din:"KNum","KSerif","PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif; /* 数据数字 Inter，其余同粗体 */
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme]){color-scheme:dark;--bg:#13213a;--b-ink:#e6edf5;--b-ink2:#a3b4ca;--b-line:#465267;--b-field:#243149;--paper:#222f47;--p-ink:#e6edf5;--p-ink2:#a3b4ca;--p-line:#515d71;--p-field:#344057;--f:#e98d0e;--c:#5e93ca;--p:#ef4a6e;--bad:#ff645f;--ok:#5e93ca}}
 /* 主题：三套浅色、三套深色，都是低饱和的纸面和仪表色；数据色只有浅底和深底两组，都按色弱可辨验过 */
@@ -51,7 +53,7 @@
 [data-theme=blackhole]{color-scheme:dark;--bg:#000000;--b-ink:#f2f2f2;--b-ink2:#a0a0a0;--b-line:#3a3a3a;--b-field:#131313;--paper:#111111;--p-ink:#f2f2f2;--p-ink2:#a0a0a0;--p-line:#474747;--p-field:#252525;--f:#e0843e;--c:#5e93ca;--p:#d0365a;--bad:#fb0c2d;--ok:#5e93ca}
 /* 页面底色上的东西用 b- 这组颜色，面板里的东西用 p- 这组。底色就是主题色，面板只比底色略浅或略深；数据色按每个底色单独算（test 里的 build_themes.py） */
 :root{--ink:var(--b-ink);--ink2:var(--b-ink2);--line:var(--b-line);--field:var(--b-field)}
-.label,.meal,.cy-panel,#sheet,#tabs,.note,.cy-inbox{--ink:var(--p-ink);--ink2:var(--p-ink2);--line:var(--p-line);--field:var(--p-field);color:var(--ink)}
+.label,.meal,.cy-panel,#sheet,#tabs,.note,.cy-inbox,.pv-card{--ink:var(--p-ink);--ink2:var(--p-ink2);--line:var(--p-line);--field:var(--p-field);color:var(--ink)}
 .btn,.chip,.inp{color:var(--p-ink)}
 .btn.pri,.chip.on{background:var(--p-ink);border-color:var(--p-ink);color:var(--paper)}
 #toast{background:var(--p-ink);color:var(--paper)}
@@ -210,7 +212,7 @@ table.t th{font-size:12px;color:var(--ink2);font-weight:700}
 /* 统一的线条和标题规则：3px 墨线开头，1px 墨线收尾，1px 浅线分行；2px 只用在按钮和输入框上 */
 .label,.meal{border:1px solid var(--line);border-bottom-color:var(--ink)}
 /* 面板半透明：底色和背景图案都透得出来，弹窗和底栏仍然不透明 */
-.label,.meal{background:color-mix(in srgb,var(--paper) 50%,transparent)}
+.label,.meal{background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent)}
 .label{border-top:3px solid var(--ink)}
 .meal{border-top:0}
 .bar8,.bar4{height:1px}
@@ -244,22 +246,39 @@ body{background:transparent}
 @keyframes topoDrift{from{transform:translate3d(-3%,-2%,0) rotate(-1.5deg) scale(1)}to{transform:translate3d(3%,2.5%,0) rotate(1.5deg) scale(1.14)}}
 #topo text{font:500 7px "Helvetica Neue",Arial,sans-serif;fill:currentColor;stroke:var(--bg);stroke-width:3px;paint-order:stroke;text-anchor:middle;dominant-baseline:central}
 .range{width:100%;accent-color:var(--ink);height:32px}
+/* 外观页顶上的缩小版预览：底色、图案、面板、三种营养素的颜色 */
+.pv{position:sticky;top:0;z-index:3;height:188px;margin:0 0 14px;border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);background:var(--bg);overflow:hidden}
+.pv-pat{position:absolute;inset:0;width:100%;height:100%;color:var(--ink);opacity:var(--pat-o,.1)}
+.pv-card{position:absolute;left:14px;top:14px;bottom:14px;width:60%;padding:7px 10px;background:color-mix(in srgb,var(--paper) var(--panel-pct,75%),transparent);border:1px solid var(--line);border-top:3px solid var(--ink);border-bottom-color:var(--ink);font-size:12px}
+.pv-n{display:flex;justify-content:space-between;align-items:baseline;margin:2px 0 4px}.pv-n .num{font:900 34px/1 var(--din)}.pv-n small{font-weight:700}
+.pv-t{height:5px;background:var(--field);margin-bottom:9px}.pv-t i{display:block;height:100%;background:var(--ink)}
+.pv-m{display:flex;align-items:center;gap:6px;margin-top:6px}.pv-m b{width:44px;white-space:nowrap}.pv-m .sw{width:8px;height:8px;flex:none}.pv-m span{flex:1;height:5px;background:var(--field)}.pv-m span i{display:block;height:100%}
+.pv-side{position:absolute;right:12px;bottom:10px;text-align:right;display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--ink2)}.pv-side b{font-size:17px;color:var(--ink)}
 .swatch{display:inline-block;width:18px;height:18px;border:1px solid currentColor;margin-right:7px;vertical-align:-4px}
 /* 动效：短、轻、不挡操作 */
 .btn,.chip,.var,.item,.tapline,.link,#tabs button,.inp{transition:background-color .18s ease,color .18s ease,border-color .18s ease,opacity .18s ease,transform .14s ease}
-.btn:active,.chip:active,.var:active,#tabs .scan:active{transform:scale(.97)}
+.btn:active,.chip:active,.var:active,#tabs .scan:active{transform:scale(.96);opacity:.8}
+.btn.busy{opacity:.6;pointer-events:none}
+.link.armed,.btn.armed{color:var(--bad);border-color:var(--bad);font-weight:800}
+#top .tl{display:flex;align-items:center;gap:2px;min-width:0}
+#top .back{font-size:28px;line-height:1;min-width:40px;min-height:40px;margin:-8px 0 -8px -10px;color:var(--ink)}
+.ver{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--ink2);margin:14px 2px 0}
 .item:active,.tapline:active,.link:active,#tabs button:active{opacity:.55}
-#sheet{transform:translateY(100%);transition:transform .34s cubic-bezier(.32,.72,0,1);will-change:transform}
-#sheet.open{transform:none}
-#sheet:not(.open){pointer-events:none}
-#veil{opacity:0;transition:opacity .28s ease;pointer-events:none}
-#veil.open{opacity:1;pointer-events:auto}
+#sheet.in{animation:sheetIn .36s cubic-bezier(.32,.72,0,1) both}
+#sheet.out{animation:sheetOut .26s cubic-bezier(.4,0,1,1) both;pointer-events:none}
+#veil.in{animation:fadeIn .3s ease both}
+#veil.out{animation:fadeOut .26s ease both;pointer-events:none}
+@keyframes sheetIn{from{transform:translateY(100%)}}
+@keyframes sheetOut{to{transform:translateY(100%)}}
+@keyframes fadeOut{to{opacity:0}}
 #sheetIn.swap{animation:fadeUp .22s ease both}
-.wrap.enter{animation:fadeUp .26s cubic-bezier(.2,.7,.2,1) both}
+.wrap.enter{animation:fadeUp .34s cubic-bezier(.2,.7,.2,1) both}
+.wrap.enter > *{animation:fadeUp .42s cubic-bezier(.2,.7,.2,1) both}
+.wrap.enter > :nth-child(2){animation-delay:.04s}.wrap.enter > :nth-child(n+3){animation-delay:.08s}
 .wrap.enter .track > span,.wrap.enter .g-bar i{animation:growX .6s cubic-bezier(.2,.7,.2,1) both;transform-origin:left}
 #toast:not([hidden]){animation:toastIn .22s cubic-bezier(.2,.7,.2,1) both}
 #scanner:not([hidden]){animation:fadeIn .2s ease both}
-@keyframes fadeUp{from{opacity:0;transform:translateY(8px)}}
+@keyframes fadeUp{from{opacity:0;transform:translateY(14px)}}
 @keyframes fadeIn{from{opacity:0}}
 @keyframes growX{from{transform:scaleX(0)}}
 @keyframes toastIn{from{opacity:0;transform:translate(-50%,-6px)}}
@@ -288,15 +307,19 @@ body{background:transparent}
   #view.v-settings{column-count:2;column-gap:28px}
   #view.v-settings > section{break-inside:avoid;margin-bottom:18px}
   #view.v-settings > p:empty{display:none}
-  #view.v-foods{max-width:820px}
-  #sheet{left:calc(50% + 110px);right:auto;top:50%;bottom:auto;transform:translate(-50%,-50%);width:560px;max-height:86vh;border:2px solid var(--ink);border-radius:2px;padding:10px 24px 24px;transform:translate(-50%,-48%) scale(.98);opacity:0;transition:transform .26s cubic-bezier(.32,.72,0,1),opacity .2s ease}
-  #sheet.open{transform:translate(-50%,-50%);opacity:1}
+  #view.v-foods,#view.v-theme{max-width:820px}
+  .pv{height:230px}.pv-card{width:44%}
+  #sheet{left:calc(50% + 110px);right:auto;top:50%;bottom:auto;transform:translate(-50%,-50%);width:560px;max-height:86vh;border:2px solid var(--ink);border-radius:2px;padding:10px 24px 24px}
+  #sheet.in{animation:popIn .26s cubic-bezier(.32,.72,0,1) both}
+  #sheet.out{animation:popOut .2s ease both}
+  @keyframes popIn{from{opacity:0;transform:translate(-50%,-47%) scale(.97)}}
+  @keyframes popOut{to{opacity:0;transform:translate(-50%,-47%) scale(.97)}}
   #toast{top:24px;left:calc(50% + 110px)}
   .item,.btn,.chip,.tapline{cursor:pointer}
 }
 
 </style>
-<link rel="stylesheet" href="body.css">
+<link rel="stylesheet" href="body.css?v=13">
 </head>
 <body>
 <header id="top"></header>
@@ -327,9 +350,9 @@ body{background:transparent}
 </section>
 
 <div id="toast" hidden role="status"></div>
-<script src="i18n.js"></script>
-<script src="app.js"></script>
-<script src="body.js"></script>
-<script src="fx.js"></script>
+<script src="i18n.js?v=13"></script>
+<script src="app.js?v=13"></script>
+<script src="body.js?v=13"></script>
+<script src="fx.js?v=13"></script>
 </body>
 </html>

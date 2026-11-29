@@ -267,7 +267,7 @@ Object.assign(ACT, {
     const e = S.body.find(x => x.date === d); if (e) for (const m of BM) if (!(m[0] in f)) delete e[m[0]];
     upsertBody(d, f, 'manual'); closeSheet(); render(); toast('记下了');
   },
-  delBody() { const e = S.body.find(x => x.date === $('#b_date').value); if (e) { e.del = true; e.updated = nowISO(); markDirty(P.body); } closeSheet(); render(); toast('删掉了'); },
+  delBody(el) { if (!confirmTap(el)) return; const e = S.body.find(x => x.date === $('#b_date').value); if (e) { e.del = true; e.updated = nowISO(); markDirty(P.body); } closeSheet(); render(); toast('删掉了'); },
   bodyGoals: sheetGoals,
   saveGoals() {
     const out = {};
