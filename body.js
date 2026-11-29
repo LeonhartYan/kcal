@@ -232,6 +232,7 @@ function sheetBody(date) {
   const d = date || dstr(), e = S.body.find(x => x.date === d && !x.del) || {};
   const f = m => `<div><label class="f" for="b_${m[0]}">${m[1]}${bU(m) ? ' ' + bU(m) : ''}</label><input class="inp" id="b_${m[0]}" inputmode="decimal" value="${e[m[0]] != null ? trim(bVal(m, e[m[0]])) : ''}"></div>`;
   openSheet(`${shHead('录入读数')}
+    ${d === dstr() && isIOS() ? hkBlock() : ''}
     <label class="f" for="b_date">日期</label><input class="inp" type="date" id="b_date" data-in="bDate" value="${d}" max="${dstr()}">
     <div class="grid2">${BM.slice(0, 2).map(f).join('')}</div>
     <div class="sec">秤上的其他项（有就填）</div><div class="grid2">${BM.slice(2).map(f).join('')}</div>

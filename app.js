@@ -606,13 +606,87 @@ function shrinkPhoto(file) {
 }
 
 /* 健康数据 */
+/* ---------- Apple 健康 ----------
+   网页读不了 HealthKit（苹果只给原生 App 和“快捷指令”开了口子）。能做到的最直接的办法：
+   页面里点一下 → 用 shortcuts:// 运行名叫“千卡账本”的快捷指令 → 它去读健康数据 → 把结果作为文字交回页面。
+   Safari 里：结果通过 x-callback 的 result 参数回到这个页面。
+   从主屏幕图标打开时：回调会跑到 Safari 去，所以改成快捷指令把结果拷到剪贴板，回来点“粘贴”。 */
+const HK_NAME = '千卡账本';
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const fmt0 = v => Math.round(v).toLocaleString('en-US');
+const hkBase = () => location.origin + location.pathname;
+function hkUrl() {
+  const n = encodeURIComponent(HK_NAME);
+  if (isStandalone()) return `shortcuts://run-shortcut?name=${n}`;
+  const cb = s => encodeURIComponent(`${hkBase()}?hk=${s}`);
+  return `shortcuts://x-callback-url/run-shortcut?name=${n}&x-success=${cb('ok')}&x-cancel=${cb('cancel')}&x-error=${cb('error')}`;
+}
+function hkNum(s) { // “1,702.5”“1.702,5”“75,2 kg”“512 千卡” 都认
+  const m = String(s ?? '').replace(/[\s ]/g, '').match(/\d[\d.,]*/); if (!m) return null;
+  let v = m[0].replace(/[.,]+$/, ''); const lc = v.lastIndexOf(','), ld = v.lastIndexOf('.');
+  v = lc > ld && v.length - lc - 1 !== 3 ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+  const n = parseFloat(v); return Number.isFinite(n) ? n : null;
+}
+function hkParse(txt) { // 快捷指令交回来的文字：词典（JSON），或者一行一个“名字: 数字”
+  let o = null; try { o = JSON.parse(txt); } catch { }
+  if (!o || typeof o !== 'object') { o = {}; for (const m of String(txt || '').matchAll(/([A-Za-z]+)["']?\s*[:=：]\s*["']?([^"'\n;}]+)/g)) o[m[1]] = m[2]; }
+  const KEY = { active: 'active', activeenergy: 'active', basal: 'basal', resting: 'basal', restingenergy: 'basal', weight: 'weight', bodyfat: 'bodyFat', lean: 'lean', bmi: 'bmi' }, x = {};
+  for (const [k, v] of Object.entries(o)) {
+    const key = KEY[k.toLowerCase().replace(/[^a-z]/g, '')], n = hkNum(v); if (!key || n == null || !(n > 0)) continue;
+    x[key] = n; if (key === 'weight') { const u = String(v).toLowerCase(); if (/lb|磅/.test(u)) x.weightUnit = 'lb'; else if (/kg|公斤|千克/.test(u)) x.weightUnit = 'kg'; }
+  }
+  return x;
+}
+function hkApply(txt, date = dstr()) { // 返回读到了哪些，给提示用
+  const x = hkParse(txt), got = [];
+  if (x.active != null || x.basal != null) {
+    const old = S.health[date] || {};
+    S.health[date] = { date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(date)] = true;
+    if (x.active != null) got.push(`活动 ${fmt0(x.active)}`); if (x.basal != null) got.push(`静息 ${fmt0(x.basal)}`);
+  }
+  if (typeof bodyFromShortcut === 'function' && (x.weight != null || x.bodyFat != null)) { bodyFromShortcut(date, x); if (x.weight != null) got.push(`体重 ${trim(r2(x.weight))}${x.weightUnit ? ' ' + x.weightUnit : ''}`); if (x.bodyFat != null) got.push(`体脂率 ${trim(r2(x.bodyFat <= 1 ? x.bodyFat * 100 : x.bodyFat))}%`); }
+  if (got.length) { save(); scheduleSync(); }
+  return got;
+}
+function hkCallback() { // 快捷指令跑完，把结果带回这个页面
+  const q = new URLSearchParams(location.search), st = q.get('hk'); if (!st && !q.has('result')) return;
+  try { history.replaceState(null, '', location.pathname); } catch { }
+  if (st === 'cancel') return setTimeout(() => toast('没有读取：快捷指令被取消了'), 300);
+  if (st === 'error') return setTimeout(() => toast('快捷指令出错：' + (q.get('errorMessage') || '看看有没有名叫“千卡账本”的快捷指令')), 300);
+  const got = hkApply(q.get('result') || '');
+  if (got.length) render();
+  setTimeout(() => toast(got.length ? '从苹果健康读到：' + got.join('，') : '快捷指令没有带回数字。检查它最后一步是不是“停止并输出”词典'), 300);
+}
+const hkBlock = () => isIOS()
+  ? `<button class="btn wide" data-act="healthPull">从苹果健康读取今天的数据</button>
+     <div class="center"><button class="link" data-act="healthPaste">${isStandalone() ? '读完回来，点这里粘贴' : '没自动填上？粘贴'}</button>　<button class="link" data-act="healthSetup">第一次用：怎么设置</button></div>`
+  : `<p class="kv">在 iPhone 上打开这个页面，可以用快捷指令从苹果健康读取。<button class="link" data-act="healthSetup" style="min-height:0">怎么设置</button></p>`;
 function sheetHealth() {
   const h = S.health[ui.date] || {};
   openSheet(`${shHead(dlabel(ui.date) + ' 的消耗')}
-    <p class="sub">网页读不到 Apple 健康。装好快捷指令后，这两个数字会每天自动写进来；也可以打开“健康”App 看一眼，手动填。</p>
+    <p class="sub">网页不能直接读苹果健康，要靠快捷指令转一下：点下面的按钮，它读完把数字交回来。也可以手动填。</p>
+    ${ui.date === dstr() ? hkBlock() : ''}
     <div class="grid2"><div><label class="f" for="h_active">活动能量 千卡</label><input class="inp" id="h_active" inputmode="decimal" value="${trim(num(h.active))}"></div><div><label class="f" for="h_basal">静息能量 千卡</label><input class="inp" id="h_basal" inputmode="decimal" value="${trim(num(h.basal))}"></div></div>
     <p class="kv">${h.source ? `当前数据来自${h.source === 'shortcut' ? '快捷指令' : '手动填写'}，${new Date(h.updated).toLocaleString('zh-CN')}` : ''}</p>
     <button class="btn pri wide" data-act="saveHealth">保存</button>`);
+}
+function sheetHealthSetup() {
+  const li = s => `<li>${s}</li>`;
+  openSheet(`${shHead('用快捷指令读苹果健康')}
+    <p class="sub">只用设置一次，大约五分钟。操作的名字以你手机上“快捷指令”App 里显示的为准，不同系统版本叫法可能略有出入。</p>
+    <ol class="steps">
+      ${li(`打开“快捷指令”App，点右上角的 +，新建一个快捷指令，名字改成 <b data-noi18n>${HK_NAME}</b>（要一字不差）。`)}
+      ${li('添加操作“查找健康样本”：类型选“活动能量”，再加一个过滤条件“开始日期 是 今天”。')}
+      ${li('添加操作“计算统计数据”：对上一步的结果求“总和”。这就是今天的活动能量。')}
+      ${li('把上面两步再做一遍，类型换成“静息能量”。')}
+      ${li('想顺便读体重：再加一个“查找健康样本”，类型选“体重”，按开始日期“最新在前”排序，限制 1 个。体脂率同理。')}
+      ${li('添加操作“词典”，加几项文本：<b data-noi18n>active</b>、<b data-noi18n>basal</b>、<b data-noi18n>weight</b>、<b data-noi18n>bodyFat</b>，值分别选前面几步的结果。没做的项不用加。')}
+      ${li('添加操作“拷贝到剪贴板”，内容选这个词典。')}
+      ${li('最后添加操作“停止并输出”，输出选这个词典。')}
+    </ol>
+    <p class="sub">第一次运行，系统会问是否允许读取健康数据，选允许。${isStandalone() ? '你是从主屏幕图标打开的：读完要自己切回来，再点“粘贴”。' : '在 Safari 里用，读完会自动回到这个页面。'}</p>
+    <button class="btn pri wide" data-act="health">知道了</button>`);
 }
 
 /* 趋势 */
@@ -840,7 +914,13 @@ const ACT = {
     const then = ui.form.then; if (then) sheetAmount(f, { meal: then }); else { closeSheet(); render(); } toast('进了待补全队列');
   },
   delFood(el) { if (!confirmTap(el)) return; const f = S.foods[ui.form.food.id]; if (f) { f.del = true; f.updated = nowISO(); markDirty(P.foods); S.pending = S.pending.filter(x => x.foodId !== f.id); markDirty(P.pending); } closeSheet(); render(); toast('删掉了，已经记过的不受影响'); },
-  health: sheetHealth,
+  health: sheetHealth, healthSetup: sheetHealthSetup,
+  healthPull() { if (isStandalone()) toast('读完切回来，点“粘贴”'); location.href = hkUrl(); },
+  async healthPaste() {
+    let t = ''; try { t = await navigator.clipboard.readText(); } catch { return toast('读不到剪贴板。系统弹出“粘贴”时点允许'); }
+    const got = hkApply(t); if (!got.length) return toast('剪贴板里没有快捷指令带回的数字');
+    closeSheet(); render(); toast('从苹果健康读到：' + got.join('，'));
+  },
   saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
   selDay(el) { ui.sel = el.dataset.d; render(); },
   range(el) { ui.range = +el.dataset.n; render(); },
@@ -900,6 +980,7 @@ $('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = n
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
 
 /* ---------- 启动 ---------- */
+document.addEventListener('DOMContentLoaded', hkCallback); // 等 body.js 也加载完，体重才有地方放
 $('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
 render();
 if (ghOn()) sync();
