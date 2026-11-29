@@ -1,6 +1,8 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
+const APP_V = '13'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -366,26 +368,35 @@ const ui = { tab: 'today', date: dstr(), range: 14, sel: null, foodQ: '' };
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
 let sheetT;
-function openSheet(html) { // 新开：从下滑入；已经开着：只淡入新内容
-  clearTimeout(sheetT); const sh = $('#sheet'), v = $('#veil'), box = $('#sheetIn'), was = !sh.hidden && sh.classList.contains('open');
-  box.innerHTML = html; sh.hidden = false; v.hidden = false; sh.scrollTop = 0;
-  if (was) { box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); } else { void sh.offsetWidth; sh.classList.add('open'); v.classList.add('open'); }
+function openSheet(html) { // 新开：从下滑入；已经开着：只淡入新内容。弹窗只要不是 hidden 就看得见，动画只是加上去的
+  clearTimeout(sheetT); const sh = $('#sheet'), v = $('#veil'), box = $('#sheetIn'), was = !sh.hidden && !sh.classList.contains('out');
+  box.innerHTML = html; sh.hidden = false; v.hidden = false; sh.scrollTop = 0; sh.classList.remove('out'); v.classList.remove('out');
+  if (was) { box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); } else { sh.classList.remove('in'); v.classList.remove('in'); void sh.offsetWidth; sh.classList.add('in'); v.classList.add('in'); }
 }
 function closeSheet() {
   const sh = $('#sheet'), v = $('#veil'); if (sh.hidden) return;
-  sh.classList.remove('open'); v.classList.remove('open'); clearTimeout(sheetT);
-  sheetT = setTimeout(() => { sh.hidden = true; v.hidden = true; $('#sheetIn').innerHTML = ''; }, 300);
+  sh.classList.remove('in'); v.classList.remove('in'); sh.classList.add('out'); v.classList.add('out'); clearTimeout(sheetT);
+  sheetT = setTimeout(() => { sh.hidden = true; v.hidden = true; sh.classList.remove('out'); v.classList.remove('out'); $('#sheetIn').innerHTML = ''; }, 270);
+}
+/* 删除这类不能撤销的操作：第一下只把按钮变成“再点一次确认”，三秒内再点才真的执行 */
+function confirmTap(el, label = '再点一次，确认删除') {
+  if (!el || el.dataset.armed) return true;
+  el.dataset.armed = '1'; const old = el.textContent; el.textContent = label; el.classList.add('armed');
+  setTimeout(() => { if (el.isConnected && el.dataset.armed) { delete el.dataset.armed; el.textContent = old; el.classList.remove('armed'); } }, 3000);
+  return false;
 }
 const shHead = t => `<div class="sh-h"><h3>${t}</h3><button class="x" data-act="closeSheet" aria-label="关闭">×</button></div>`;
 
+const SUB = { foods: '食物库', theme: '外观' }; // 从“更多”里点进去的子页，左上角有返回
 function renderTop() {
   const st = !ghOn() ? ['', '只存在本机'] : syncing ? ['busy', '同步中'] : S.lastErr ? ['err', '同步失败'] : Object.keys(S.dirty).length ? ['busy', '待同步'] : ['ok', '已同步'];
   const syncBtn = `<button id="sync" class="${st[0]}" data-act="syncNow"><i></i>${st[1]}</button>`;
   const titles = { trend: '趋势', foods: '食物库', settings: '更多', body: '身体' };
   $('#top').innerHTML = ui.tab === 'today'
     ? `<div class="datenav"><button data-act="day" data-d="-1" aria-label="前一天">‹</button><button class="d" data-act="day" data-d="0">${ui.date === dstr() ? '今天 ' + dlabel(ui.date).split(' ')[0] : dlabel(ui.date)}</button><button data-act="day" data-d="1" aria-label="后一天" ${ui.date >= dstr() ? 'disabled style="opacity:.25"' : ''}>›</button></div>${syncBtn}`
-    : `<h1>${titles[ui.tab]}</h1>${syncBtn}`;
-  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab || (ui.tab === 'foods' && b.dataset.tab === 'settings'));
+    : SUB[ui.tab] ? `<div class="tl"><button class="back" data-act="tab" data-tab="settings" aria-label="返回更多">‹</button><h1>${SUB[ui.tab]}</h1></div>${syncBtn}`
+      : `<h1>${titles[ui.tab]}</h1>${syncBtn}`;
+  for (const b of document.querySelectorAll('#tabs [data-tab]')) b.classList.toggle('on', b.dataset.tab === ui.tab || (SUB[ui.tab] && b.dataset.tab === 'settings'));
 }
 const VIEWS = {};
 function softRender() { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) renderTop(); else render(); }
@@ -595,13 +606,87 @@ function shrinkPhoto(file) {
 }
 
 /* 健康数据 */
+/* ---------- Apple 健康 ----------
+   网页读不了 HealthKit（苹果只给原生 App 和“快捷指令”开了口子）。能做到的最直接的办法：
+   页面里点一下 → 用 shortcuts:// 运行名叫“千卡账本”的快捷指令 → 它去读健康数据 → 把结果作为文字交回页面。
+   Safari 里：结果通过 x-callback 的 result 参数回到这个页面。
+   从主屏幕图标打开时：回调会跑到 Safari 去，所以改成快捷指令把结果拷到剪贴板，回来点“粘贴”。 */
+const HK_NAME = '千卡账本';
+const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const fmt0 = v => Math.round(v).toLocaleString('en-US');
+const hkBase = () => location.origin + location.pathname;
+function hkUrl() {
+  const n = encodeURIComponent(HK_NAME);
+  if (isStandalone()) return `shortcuts://run-shortcut?name=${n}`;
+  const cb = s => encodeURIComponent(`${hkBase()}?hk=${s}`);
+  return `shortcuts://x-callback-url/run-shortcut?name=${n}&x-success=${cb('ok')}&x-cancel=${cb('cancel')}&x-error=${cb('error')}`;
+}
+function hkNum(s) { // “1,702.5”“1.702,5”“75,2 kg”“512 千卡” 都认
+  const m = String(s ?? '').replace(/[\s ]/g, '').match(/\d[\d.,]*/); if (!m) return null;
+  let v = m[0].replace(/[.,]+$/, ''); const lc = v.lastIndexOf(','), ld = v.lastIndexOf('.');
+  v = lc > ld && v.length - lc - 1 !== 3 ? v.replace(/\./g, '').replace(',', '.') : v.replace(/,/g, '');
+  const n = parseFloat(v); return Number.isFinite(n) ? n : null;
+}
+function hkParse(txt) { // 快捷指令交回来的文字：词典（JSON），或者一行一个“名字: 数字”
+  let o = null; try { o = JSON.parse(txt); } catch { }
+  if (!o || typeof o !== 'object') { o = {}; for (const m of String(txt || '').matchAll(/([A-Za-z]+)["']?\s*[:=：]\s*["']?([^"'\n;}]+)/g)) o[m[1]] = m[2]; }
+  const KEY = { active: 'active', activeenergy: 'active', basal: 'basal', resting: 'basal', restingenergy: 'basal', weight: 'weight', bodyfat: 'bodyFat', lean: 'lean', bmi: 'bmi' }, x = {};
+  for (const [k, v] of Object.entries(o)) {
+    const key = KEY[k.toLowerCase().replace(/[^a-z]/g, '')], n = hkNum(v); if (!key || n == null || !(n > 0)) continue;
+    x[key] = n; if (key === 'weight') { const u = String(v).toLowerCase(); if (/lb|磅/.test(u)) x.weightUnit = 'lb'; else if (/kg|公斤|千克/.test(u)) x.weightUnit = 'kg'; }
+  }
+  return x;
+}
+function hkApply(txt, date = dstr()) { // 返回读到了哪些，给提示用
+  const x = hkParse(txt), got = [];
+  if (x.active != null || x.basal != null) {
+    const old = S.health[date] || {};
+    S.health[date] = { date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(date)] = true;
+    if (x.active != null) got.push(`活动 ${fmt0(x.active)}`); if (x.basal != null) got.push(`静息 ${fmt0(x.basal)}`);
+  }
+  if (typeof bodyFromShortcut === 'function' && (x.weight != null || x.bodyFat != null)) { bodyFromShortcut(date, x); if (x.weight != null) got.push(`体重 ${trim(r2(x.weight))}${x.weightUnit ? ' ' + x.weightUnit : ''}`); if (x.bodyFat != null) got.push(`体脂率 ${trim(r2(x.bodyFat <= 1 ? x.bodyFat * 100 : x.bodyFat))}%`); }
+  if (got.length) { save(); scheduleSync(); }
+  return got;
+}
+function hkCallback() { // 快捷指令跑完，把结果带回这个页面
+  const q = new URLSearchParams(location.search), st = q.get('hk'); if (!st && !q.has('result')) return;
+  try { history.replaceState(null, '', location.pathname); } catch { }
+  if (st === 'cancel') return setTimeout(() => toast('没有读取：快捷指令被取消了'), 300);
+  if (st === 'error') return setTimeout(() => toast('快捷指令出错：' + (q.get('errorMessage') || '看看有没有名叫“千卡账本”的快捷指令')), 300);
+  const got = hkApply(q.get('result') || '');
+  if (got.length) render();
+  setTimeout(() => toast(got.length ? '从苹果健康读到：' + got.join('，') : '快捷指令没有带回数字。检查它最后一步是不是“停止并输出”词典'), 300);
+}
+const hkBlock = () => isIOS()
+  ? `<button class="btn wide" data-act="healthPull">从苹果健康读取今天的数据</button>
+     <div class="center"><button class="link" data-act="healthPaste">${isStandalone() ? '读完回来，点这里粘贴' : '没自动填上？粘贴'}</button>　<button class="link" data-act="healthSetup">第一次用：怎么设置</button></div>`
+  : `<p class="kv">在 iPhone 上打开这个页面，可以用快捷指令从苹果健康读取。<button class="link" data-act="healthSetup" style="min-height:0">怎么设置</button></p>`;
 function sheetHealth() {
   const h = S.health[ui.date] || {};
   openSheet(`${shHead(dlabel(ui.date) + ' 的消耗')}
-    <p class="sub">网页读不到 Apple 健康。装好快捷指令后，这两个数字会每天自动写进来；也可以打开“健康”App 看一眼，手动填。</p>
+    <p class="sub">网页不能直接读苹果健康，要靠快捷指令转一下：点下面的按钮，它读完把数字交回来。也可以手动填。</p>
+    ${ui.date === dstr() ? hkBlock() : ''}
     <div class="grid2"><div><label class="f" for="h_active">活动能量 千卡</label><input class="inp" id="h_active" inputmode="decimal" value="${trim(num(h.active))}"></div><div><label class="f" for="h_basal">静息能量 千卡</label><input class="inp" id="h_basal" inputmode="decimal" value="${trim(num(h.basal))}"></div></div>
     <p class="kv">${h.source ? `当前数据来自${h.source === 'shortcut' ? '快捷指令' : '手动填写'}，${new Date(h.updated).toLocaleString('zh-CN')}` : ''}</p>
     <button class="btn pri wide" data-act="saveHealth">保存</button>`);
+}
+function sheetHealthSetup() {
+  const li = s => `<li>${s}</li>`;
+  openSheet(`${shHead('用快捷指令读苹果健康')}
+    <p class="sub">只用设置一次，大约五分钟。操作的名字以你手机上“快捷指令”App 里显示的为准，不同系统版本叫法可能略有出入。</p>
+    <ol class="steps">
+      ${li(`打开“快捷指令”App，点右上角的 +，新建一个快捷指令，名字改成 <b data-noi18n>${HK_NAME}</b>（要一字不差）。`)}
+      ${li('添加操作“查找健康样本”：类型选“活动能量”，再加一个过滤条件“开始日期 是 今天”。')}
+      ${li('添加操作“计算统计数据”：对上一步的结果求“总和”。这就是今天的活动能量。')}
+      ${li('把上面两步再做一遍，类型换成“静息能量”。')}
+      ${li('想顺便读体重：再加一个“查找健康样本”，类型选“体重”，按开始日期“最新在前”排序，限制 1 个。体脂率同理。')}
+      ${li('添加操作“词典”，加几项文本：<b data-noi18n>active</b>、<b data-noi18n>basal</b>、<b data-noi18n>weight</b>、<b data-noi18n>bodyFat</b>，值分别选前面几步的结果。没做的项不用加。')}
+      ${li('添加操作“拷贝到剪贴板”，内容选这个词典。')}
+      ${li('最后添加操作“停止并输出”，输出选这个词典。')}
+    </ol>
+    <p class="sub">第一次运行，系统会问是否允许读取健康数据，选允许。${isStandalone() ? '你是从主屏幕图标打开的：读完要自己切回来，再点“粘贴”。' : '在 Safari 里用，读完会自动回到这个页面。'}</p>
+    <button class="btn pri wide" data-act="health">知道了</button>`);
 }
 
 /* 趋势 */
@@ -672,7 +757,8 @@ function viewSettings() {
     <section class="label"><h2>每日目标</h2><div class="bar4"></div>
       <p class="sub">数字由你自己定，也可以让 AI 按数据仓库里的 AGENTS.md 来改，改了这里会有提示。不填的那一项只记录，不画进度条。</p>
       ${s.updatedBy && s.updatedBy !== 'app' ? `<p class="kv">上次由 ${esc(s.updatedBy)} 修改${s.updated ? '，' + new Date(s.updated).toLocaleDateString('zh-CN') : ''}${s.note ? '。理由：' + esc(s.note) : ''}</p>` : ''}
-      <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.carb', '碳水 g', trim(t.carb), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div></section><p></p>
+      <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.carb', '碳水 g', trim(t.carb), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div>
+      <p></p><button class="btn pri wide" data-act="saveTargets">保存目标</button></section><p></p>
     <section class="label"><h2>喷壶</h2><div class="bar4"></div>
       <div class="row"><span>${s.sprayG ? `每下 <b>${trim(s.sprayG)} g</b>` : '还没校准'}</span><button class="link" data-act="recal" style="min-height:0">${s.sprayG ? '重新校准' : '去校准'}</button></div></section><p></p>
     <section class="label"><h2>数据仓库（GitHub）</h2><div class="bar4"></div>
@@ -684,15 +770,18 @@ function viewSettings() {
       <p class="kv">${!ghOn() ? '现在只存在这台手机的浏览器里。' : S.lastErr ? '上次同步失败：' + esc(S.lastErr) : S.lastSync ? '上次同步：' + new Date(S.lastSync).toLocaleString('zh-CN') : '还没同步过'}</p></section><p></p>
     <section class="label"><h2>USDA 密钥</h2><div class="bar4"></div>
       <p class="sub">不填也能用，但共用的演示密钥每小时只能查 30 次。免费申请：fdc.nal.usda.gov/api-key-signup</p>
-      ${inp('usdaKey', '密钥', S.local.usdaKey, { ph: 'DEMO_KEY' })}</section><p></p>
+      ${inp('usdaKey', '密钥', S.local.usdaKey, { ph: 'DEMO_KEY' })}
+      <p></p><button class="btn wide" data-act="saveKeys">保存密钥</button></section><p></p>
     <section class="label"><h2>中国条码接口（可选）</h2><div class="bar4"></div>
       <p class="sub">Open Food Facts 和 USDA 查不到时，再用这个地址查一次，主要用来认出 69 开头的国内商品。地址里用 {code} 代表条码，密钥写在地址里，只存在这台手机。</p>
       ${inp('cnUrl', '接口地址', S.local.cnUrl, { ph: 'https://…?key=…&barcode={code}' })}
-      <div class="chips"><button class="chip" data-act="cnPreset">填入探数 API 的地址</button></div></section><p></p>
+      <div class="chips"><button class="chip" data-act="cnPreset">填入探数 API 的地址</button></div>
+      <p></p><button class="btn wide" data-act="saveKeys">保存地址</button></section><p></p>
     <section class="label"><h2>语言 Language</h2><div class="bar4"></div>
       <div class="chips">${[['auto', '跟随系统'], ['zh', '中文'], ['en', 'English']].map(([v, t]) => `<button class="chip ${I18N.pref === v ? 'on' : ''}" data-act="lang" data-v="${v}" ${v === 'auto' ? '' : 'data-noi18n'}>${t}</button>`).join('')}</div></section><p></p>
     <section class="label"><h2>备份</h2><div class="bar4"></div>
-      <div class="meal-f" style="border:0"><button class="btn" data-act="export">导出全部数据</button><label class="btn">导入<input type="file" accept="application/json,.json" data-in="import" hidden></label></div></section>`;
+      <div class="meal-f" style="border:0"><button class="btn" data-act="export">导出全部数据</button><label class="btn">导入<input type="file" accept="application/json,.json" data-in="import" hidden></label></div></section>
+    <div class="ver"><span>版本 ${APP_V}${window.KCAL_V && window.KCAL_V !== APP_V ? '（页面是 ' + esc(window.KCAL_V) + '，没对上）' : ''}</span><button class="link" data-act="update" style="min-height:0">检查更新</button></div>`;
 }
 
 Object.assign(VIEWS, { today: viewToday, trend: viewTrend, foods: viewFoods, settings: viewSettings });
@@ -773,7 +862,7 @@ const ACT = {
   copyYesterday() { const y = live(getLog(addDays(ui.date, -1)).meals[ui.addMeal]); for (const it of y) ensureLog(ui.date).meals[ui.addMeal].push({ ...it, id: uid(), t: nowISO() }); touchLog(ui.date); closeSheet(); render(); toast(`照抄了 ${y.length} 样`); },
   amtChip(el) { ui.amt.amount = +el.dataset.v; $('#amt').value = trim(ui.amt.amount); renderPrev(); },
   amtMeal(el) { ui.amt.meal = el.dataset.meal; for (const c of document.querySelectorAll('#mealChips .chip')) c.classList.toggle('on', c.dataset.meal === ui.amt.meal); renderPrev(); },
-  verify() { const f = ui.amt.food; f.verified = true; f.updated = nowISO(); if (S.foods[f.id]) { S.foods[f.id] = f; markDirty(P.foods); } renderAmount(); },
+  verify() { const f = ui.amt.food; f.verified = true; f.updated = nowISO(); if (S.foods[f.id]) { S.foods[f.id] = f; markDirty(P.foods); } renderAmount(); toast('标成已核对'); },
   editFoodFromAmt() { sheetFood(ui.amt.food, { then: ui.amt.item ? null : ui.amt.meal }); },
   commitAmt() {
     const a = ui.amt, alias = $('#alias')?.value.trim(); if (!(a.amount > 0)) return;
@@ -781,12 +870,12 @@ const ACT = {
     if (a.item) {
       const l = ensureLog(ui.date); let it;
       for (const [m] of MEALS) { const i = l.meals[m].findIndex(x => x.id === a.item.id); if (i >= 0) { it = l.meals[m][i]; if (m !== a.meal) { l.meals[m].splice(i, 1); l.meals[a.meal].push(it); } break; } }
-      if (it) { if (it.sprays && S.settings.sprayG) it.sprays = Math.round(a.amount / S.settings.sprayG); it.amount = r2(a.amount); it.n = calcN(S.foods[it.foodId] || a.food, a.amount) || (it.pending ? null : it.n); it.t = nowISO(); touchLog(ui.date); }
+      if (it) { if (it.sprays && S.settings.sprayG) it.sprays = Math.round(a.amount / S.settings.sprayG); it.amount = r2(a.amount); it.n = calcN(S.foods[it.foodId] || a.food, a.amount) || (it.pending ? null : it.n); it.t = nowISO(); touchLog(ui.date); toast('改好了'); }
     } else { addItem(ui.date, a.meal, a.food, a.amount); ui.tab = 'today'; toast(`记到${MNAME[a.meal]}了`); }
     closeSheet(); render();
   },
   editItem(el) { const it = getLog(ui.date).meals[el.dataset.meal].find(x => x.id === el.dataset.id); if (!it) return; const f = S.foods[it.foodId] || { id: it.foodId, name: it.name, brand: it.brand, unit: it.unit, base: it.amount, n: it.n, source: '', verified: true }; sheetAmount(f, { meal: el.dataset.meal, item: it }); },
-  delItem() { const a = ui.amt, l = ensureLog(ui.date); for (const [m] of MEALS) { const it = l.meals[m].find(x => x.id === a.item.id); if (it) { it.del = true; it.t = nowISO(); } } touchLog(ui.date); closeSheet(); render(); toast('删掉了'); },
+  delItem(el) { if (!confirmTap(el)) return; const a = ui.amt, l = ensureLog(ui.date); for (const [m] of MEALS) { const it = l.meals[m].find(x => x.id === a.item.id); if (it) { it.del = true; it.t = nowISO(); } } touchLog(ui.date); closeSheet(); render(); toast('删掉了'); },
   saveCal() { const n = num($('#calN').value), g = num($('#calG').value); if (!(n > 0) || !(g > 0)) return toast('两个数字都要填'); S.settings.sprayG = Math.round(g / n * 1000) / 1000; S.settings.updated = nowISO(); markDirty(P.settings); toast(`每下 ${trim(S.settings.sprayG)} g`); if (ui.calFrom === 'settings') { closeSheet(); render(); } else sheetOil(); },
   recal() { ui.calFrom = ui.tab === 'settings' ? 'settings' : 'oil'; sheetOil(true); },
   oilPick(el) { S.settings.sprayOil = el.dataset.id; S.settings.updated = nowISO(); markDirty(P.settings); sheetOil(); },
@@ -804,7 +893,7 @@ const ACT = {
     for (const it of x.items) { const amount = r2(it.amount * k), f = S.foods[it.foodId]; l.meals[meal].push({ ...it, id: uid(), amount, n: f?.n ? calcN(f, amount) : (it.n ? Object.fromEntries(Object.entries(it.n).map(([key, v]) => [key, r2(v * k)])) : null), sprays: it.sprays ? r2(it.sprays * k) : undefined, group: x.name, t: nowISO() }); }
     touchLog(ui.date); closeSheet(); render(); toast(`记到${MNAME[meal]}了`);
   },
-  delDish() { const x = S.dishes.find(q => q.id === ui.dish.id); if (x) { x.del = true; x.updated = nowISO(); markDirty(P.dishes); } sheetDishes(); },
+  delDish(el) { if (!confirmTap(el)) return; const x = S.dishes.find(q => q.id === ui.dish.id); if (x) { x.del = true; x.updated = nowISO(); markDirty(P.dishes); } sheetDishes(); toast('删掉了'); },
   editFood(el) { const f = S.foods[el.dataset.id]; if (f) sheetFood(f); },
   fillPending(el) { const f = S.foods[el.dataset.id]; if (f) sheetFood(f); },
   saveFood() {
@@ -824,21 +913,49 @@ const ACT = {
     markDirty(P.pending);
     const then = ui.form.then; if (then) sheetAmount(f, { meal: then }); else { closeSheet(); render(); } toast('进了待补全队列');
   },
-  delFood() { const f = S.foods[ui.form.food.id]; if (f) { f.del = true; f.updated = nowISO(); markDirty(P.foods); S.pending = S.pending.filter(x => x.foodId !== f.id); markDirty(P.pending); } closeSheet(); render(); toast('删掉了，已经记过的不受影响'); },
-  health: sheetHealth,
-  saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); },
+  delFood(el) { if (!confirmTap(el)) return; const f = S.foods[ui.form.food.id]; if (f) { f.del = true; f.updated = nowISO(); markDirty(P.foods); S.pending = S.pending.filter(x => x.foodId !== f.id); markDirty(P.pending); } closeSheet(); render(); toast('删掉了，已经记过的不受影响'); },
+  health: sheetHealth, healthSetup: sheetHealthSetup,
+  healthPull() { if (isStandalone()) toast('读完切回来，点“粘贴”'); location.href = hkUrl(); },
+  async healthPaste() {
+    let t = ''; try { t = await navigator.clipboard.readText(); } catch { return toast('读不到剪贴板。系统弹出“粘贴”时点允许'); }
+    const got = hkApply(t); if (!got.length) return toast('剪贴板里没有快捷指令带回的数字');
+    closeSheet(); render(); toast('从苹果健康读到：' + got.join('，'));
+  },
+  saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
   selDay(el) { ui.sel = el.dataset.d; render(); },
   range(el) { ui.range = +el.dataset.n; render(); },
-  connect() {
+  async connect(el) { // 直接读输入框：手机上点按钮时输入框不一定先失焦，change 事件可能还没触发
+    for (const k of ['owner', 'repo', 'token']) { const i = document.getElementById('s_gh.' + k); if (i) S.local.gh[k] = i.value.trim(); }
+    save(); document.activeElement?.blur?.();
     if (!ghOn()) return toast('用户名、仓库名、令牌都要填');
     for (const p of [P.foods, P.pending, P.dishes, P.settings, P.body]) S.dirty[p] = true; S.local.gh.private = null;
     for (const d of Object.keys(S.logs)) S.dirty[P.log(d)] = true; for (const d of Object.keys(S.health)) S.dirty[P.health(d)] = true;
-    S.shas = {}; save(); sync();
+    S.shas = {}; save();
+    if (el) { el.classList.add('busy'); el.textContent = '同步中…'; } toast('已保存，正在同步…');
+    await sync(); render(); toast(S.lastErr ? '同步失败：' + S.lastErr : '同步完成');
+  },
+  saveTargets() {
+    const t = S.settings.targets, ch = []; let edited = false; // 输入框失焦时可能已经自动存过一次，所以“有没有改”看的是输入框和刚打开页面时比
+    for (const k of ['kcal', 'fat', 'carb', 'protein']) { const i = document.getElementById('s_t.' + k); if (!i) continue; if (i.value.trim() !== i.defaultValue.trim()) edited = true; const v = num(i.value.trim()) ?? null, old = t[k] ?? null; if (v !== old) { ch.push(`targets.${k} ${old ?? '空'} → ${v ?? '空'}`); t[k] = v; } }
+    if (ch.length) { logSetting(ch.join('，')); markDirty(P.settings); }
+    document.activeElement?.blur?.(); render(); toast(ch.length || edited ? '目标存好了' : '目标没有变化');
+  },
+  saveKeys() {
+    const u = document.getElementById('s_usdaKey'), c = document.getElementById('s_cnUrl'); if (u) S.local.usdaKey = u.value.trim(); if (c) S.local.cnUrl = c.value.trim();
+    save(); document.activeElement?.blur?.(); toast('存好了，只留在这台设备上');
+  },
+  async update(el) { // 清掉离线缓存，重新向服务器要一遍全部文件。记录在 localStorage 里，不受影响
+    if (el) el.textContent = '正在更新…';
+    try { for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister(); for (const k of await caches?.keys?.() || []) await caches.delete(k); } catch { }
+    location.replace(location.pathname + '?r=' + Date.now());
   },
   cnPreset() { S.local.cnUrl = 'https://api.tanshuapi.com/api/barcode/v1/index?key=把这里换成你的key&barcode={code}'; save(); render(); toast('把地址里的 key 换成你自己的'); },
-  export() { const { local, shas, dirty, inboxSeen, bodyInboxN, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  export() { const { local, shas, dirty, inboxSeen, bodyInboxN, ...data } = S; const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })); a.download = `kcal-backup-${dstr()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); toast('备份文件已导出'); },
 };
-document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = ACT[el.dataset.act]; if (fn) fn(el, e); });
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = ACT[el.dataset.act]; if (!fn) return;
+  try { const r = fn(el, e); if (r && r.catch) r.catch(err => toast('出错了：' + (err?.message || err))); } catch (err) { toast('出错了：' + (err?.message || err)); throw err; }
+});
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset.in;
   if (k === 'q') { ui.q = el.value; ui.remote = null; renderResults(); }
@@ -850,7 +967,7 @@ document.addEventListener('change', async e => {
   const el = e.target, set = el.dataset.set;
   if (set) {
     const v = el.value.trim();
-    if (set.startsWith('t.')) { const k = set.slice(2), old = S.settings.targets[k]; S.settings.targets[k] = num(v); logSetting(`targets.${k} ${old ?? '空'} → ${num(v) ?? '空'}`); markDirty(P.settings); }
+    if (set.startsWith('t.')) { const k = set.slice(2), old = S.settings.targets[k] ?? null, nv = num(v) ?? null; if (nv !== old) { S.settings.targets[k] = nv; logSetting(`targets.${k} ${old ?? '空'} → ${nv ?? '空'}`); markDirty(P.settings); } }
     else if (set.startsWith('gh.')) { S.local.gh[set.slice(3)] = v; save(); }
     else if (set === 'usdaKey') { S.local.usdaKey = v; save(); }
     else if (set === 'cnUrl') { S.local.cnUrl = v; save(); }
@@ -863,6 +980,8 @@ $('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = n
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
 
 /* ---------- 启动 ---------- */
+document.addEventListener('DOMContentLoaded', hkCallback); // 等 body.js 也加载完，体重才有地方放
+$('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
 render();
 if (ghOn()) sync();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => { });
