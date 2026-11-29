@@ -290,7 +290,12 @@ function applyRemote(path, data) {
     const m = new Map(); for (const x of [...(mine ? S.body : []), ...(data.entries || [])]) { if (!x?.date) continue; const o = m.get(x.date); if (!o || stamp(x) >= stamp(o)) m.set(x.date, x); }
     S.body = [...m.values()].sort((a, b) => a.date.localeCompare(b.date));
   }
-  else if (path === P.settings) { const { version, ...rest } = data; if (!mine || stamp(rest) > stamp(S.settings)) { S.settings = Object.assign(blank().settings, rest); S.settings.goals = Object.assign({ weight: null, bodyFat: null }, S.settings.goals); } }
+  else if (path === P.settings) { const { version, ...rest } = data; if (!mine || stamp(rest) > stamp(S.settings)) {
+      const pick = x => JSON.stringify([x.targets, x.goals]), before = pick(S.settings);
+      S.settings = Object.assign(blank().settings, rest); S.settings.goals = Object.assign({ weight: null, bodyFat: null }, S.settings.goals);
+      // 别的 AI 在仓库里改了目标：留一条提示，让用户知道是谁、为什么改的
+      if (pick(S.settings) !== before && rest.updatedBy && rest.updatedBy !== 'app') S.notice = { by: String(rest.updatedBy), note: String(rest.note || ''), at: rest.updated || nowISO() };
+    } }
   else if (path.startsWith('log/')) {
     const d = path.slice(4, 14), r = normLog(data, d);
     if (mine && S.logs[d]) { for (const [m] of MEALS) r.meals[m] = mergeById(S.logs[d].meals[m], r.meals[m]); r.updated = nowISO(); }
@@ -377,6 +382,7 @@ const VIEWS = {};
 function softRender() { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) renderTop(); else render(); }
 function render() {
   renderTop();
+  $('#view').className = 'wrap v-' + ui.tab;
   $('#view').innerHTML = VIEWS[ui.tab]();
   if (typeof afterRender === 'function') afterRender();
 }
@@ -387,12 +393,20 @@ function stackBar(t) {
   const s = macroShare(t); if (!s) return '';
   return `<div class="stack" role="img" aria-label="热量来源：脂肪 ${Math.round(s.f)}%，碳水 ${Math.round(s.c)}%，蛋白质 ${Math.round(s.p)}%">${['f', 'c', 'p'].map(k => s[k] > 0.5 ? `<span class="${k}" style="flex:${s[k].toFixed(1)}"></span>` : '').join('')}</div>`;
 }
+function logSetting(change) { // 目标的改动留痕，和 AI 写的 history 用同一个格式
+  const st = S.settings; st.updated = nowISO(); st.updatedBy = 'app'; delete st.note;
+  st.history = [...(Array.isArray(st.history) ? st.history : []), { at: st.updated, by: 'app', change }].slice(-30);
+}
+function noticeHtml() {
+  const n = S.notice; if (!n) return '';
+  return `<div class="note" style="margin:0 0 12px"><b>目标被改过</b>　${esc(n.by)} 于 ${new Date(n.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新了每日目标或长期目标。${n.note ? '理由：' + esc(n.note) : '没有写理由。'}<div class="chips"><button class="chip" data-act="noticeOk">知道了</button><button class="chip" data-act="tab" data-tab="settings">去看每日目标</button></div></div>`;
+}
 function viewToday() {
   const d = ui.date, T = dayTotals(d), tg = S.settings.targets, burn = burnOf(d), h = S.health[d], isToday = d === dstr();
   const pct = tg.kcal ? Math.min(100, T.kcal / tg.kcal * 100) : 0, over = tg.kcal && T.kcal > tg.kcal;
   const macro = (k, cls) => `<div class="macro"><span class="k"><i class="sw ${cls}"></i>${NNAME[k]}</span>${tg[k] ? `<div class="track ${cls}"><span style="width:${Math.min(100, T[k] / tg[k] * 100).toFixed(1)}%"></span></div>` : '<span></span>'}<span class="v"><b>${g1(T[k])}</b>${tg[k] ? ' / ' + g1(tg[k]) : ''} g</span></div>`;
   const gap = burn == null ? null : burn - T.kcal;
-  let html = `<section class="label">
+  let html = `${noticeHtml()}<section class="label">
     <h2>已摄入</h2><div class="bar8"></div>
     <div class="big"><span class="n">${kc(T.kcal)}</span><span class="u">千卡</span></div>
     ${tg.kcal ? `<div class="track ${over ? 'over' : ''}"><span style="width:${pct.toFixed(1)}%"></span></div>
@@ -646,7 +660,8 @@ function viewSettings() {
   const inp = (key, label, val, o = {}) => `<div><label class="f" for="s_${key}">${label}</label><input class="inp" id="s_${key}" data-set="${key}" value="${esc(val ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${o.ph || ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
   return `<section class="label"><button class="tapline" style="border-top:0" data-act="tab" data-tab="foods"><span><b>食物库</b> <span class="sub">${Object.values(S.foods).filter(f => !f.del).length} 样${S.pending.length ? '，' + S.pending.length + ' 样待补全' : ''}</span></span><span class="go">打开</span></button></section><p></p>
     <section class="label"><h2>每日目标</h2><div class="bar4"></div>
-      <p class="sub">数字由你自己定。不填的那一项只记录，不画进度条。</p>
+      <p class="sub">数字由你自己定，也可以让 AI 按数据仓库里的 AGENTS.md 来改，改了这里会有提示。不填的那一项只记录，不画进度条。</p>
+      ${s.updatedBy && s.updatedBy !== 'app' ? `<p class="kv">上次由 ${esc(s.updatedBy)} 修改${s.updated ? '，' + new Date(s.updated).toLocaleDateString('zh-CN') : ''}${s.note ? '。理由：' + esc(s.note) : ''}</p>` : ''}
       <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.carb', '碳水 g', trim(t.carb), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div></section><p></p>
     <section class="label"><h2>喷壶</h2><div class="bar4"></div>
       <div class="row"><span>${s.sprayG ? `每下 <b>${trim(s.sprayG)} g</b>` : '还没校准'}</span><button class="link" data-act="recal" style="min-height:0">${s.sprayG ? '重新校准' : '去校准'}</button></div></section><p></p>
@@ -732,6 +747,7 @@ const ACT = {
   tab(el) { ui.tab = el.dataset.tab; closeSheet(); render(); window.scrollTo(0, 0); },
   day(el) { const k = +el.dataset.d; ui.date = k === 0 ? dstr() : addDays(ui.date, k); if (ui.date > dstr()) ui.date = dstr(); render(); },
   closeSheet,
+  noticeOk() { delete S.notice; save(); render(); },
   syncNow() { if (!ghOn()) { ui.tab = 'settings'; render(); return; } if (S.lastErr) toast(S.lastErr); sync(); },
   add(el) { sheetAdd(el.dataset.meal); },
   scan() { if ($('#sheet').hidden) ui.addMeal = autoMeal(); scanOpen(); },
@@ -821,7 +837,7 @@ document.addEventListener('change', async e => {
   const el = e.target, set = el.dataset.set;
   if (set) {
     const v = el.value.trim();
-    if (set.startsWith('t.')) { S.settings.targets[set.slice(2)] = num(v); S.settings.updated = nowISO(); markDirty(P.settings); }
+    if (set.startsWith('t.')) { const k = set.slice(2), old = S.settings.targets[k]; S.settings.targets[k] = num(v); logSetting(`targets.${k} ${old ?? '空'} → ${num(v) ?? '空'}`); markDirty(P.settings); }
     else if (set.startsWith('gh.')) { S.local.gh[set.slice(3)] = v; save(); }
     else if (set === 'usdaKey') { S.local.usdaKey = v; save(); }
     else if (set === 'cnUrl') { S.local.cnUrl = v; save(); }
