@@ -129,3 +129,6 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 }
 @media (min-width: 1400px){.cy{grid-template-columns:360px minmax(0,1fr)}.cy-b{column-count:2;column-gap:20px}}
 @media (min-width: 900px) and (max-height: 760px){.cy-a{position:static}}
+
+/* 读数用最粗的一档数字 */
+.ro .v,.g-pct,.var .v,.cy-grid .v,.cmp-diff b,.cap-k b{font-weight:900;letter-spacing:-.4px}

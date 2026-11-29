@@ -365,8 +365,17 @@ async function sync() {
 const ui = { tab: 'today', date: dstr(), range: 14, sel: null, foodQ: '' };
 let toastT;
 function toast(msg) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 2600); }
-function openSheet(html) { $('#sheetIn').innerHTML = html; $('#sheet').hidden = false; $('#veil').hidden = false; $('#sheet').scrollTop = 0; }
-function closeSheet() { $('#sheet').hidden = true; $('#veil').hidden = true; $('#sheetIn').innerHTML = ''; }
+let sheetT;
+function openSheet(html) { // 新开：从下滑入；已经开着：只淡入新内容
+  clearTimeout(sheetT); const sh = $('#sheet'), v = $('#veil'), box = $('#sheetIn'), was = !sh.hidden && sh.classList.contains('open');
+  box.innerHTML = html; sh.hidden = false; v.hidden = false; sh.scrollTop = 0;
+  if (was) { box.classList.remove('swap'); void box.offsetWidth; box.classList.add('swap'); } else { void sh.offsetWidth; sh.classList.add('open'); v.classList.add('open'); }
+}
+function closeSheet() {
+  const sh = $('#sheet'), v = $('#veil'); if (sh.hidden) return;
+  sh.classList.remove('open'); v.classList.remove('open'); clearTimeout(sheetT);
+  sheetT = setTimeout(() => { sh.hidden = true; v.hidden = true; $('#sheetIn').innerHTML = ''; }, 300);
+}
 const shHead = t => `<div class="sh-h"><h3>${t}</h3><button class="x" data-act="closeSheet" aria-label="关闭">×</button></div>`;
 
 function renderTop() {
@@ -382,7 +391,7 @@ const VIEWS = {};
 function softRender() { const a = document.activeElement; if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName) && $('#view').contains(a)) renderTop(); else render(); }
 function render() {
   renderTop();
-  $('#view').className = 'wrap v-' + ui.tab;
+  $('#view').className = 'wrap v-' + ui.tab + (ui.tab !== ui.lastTab ? ' enter' : ''); ui.lastTab = ui.tab;
   $('#view').innerHTML = VIEWS[ui.tab]();
   if (typeof afterRender === 'function') afterRender();
 }
@@ -659,6 +668,7 @@ function viewSettings() {
   const s = S.settings, g = S.local.gh, t = s.targets;
   const inp = (key, label, val, o = {}) => `<div><label class="f" for="s_${key}">${label}</label><input class="inp" id="s_${key}" data-set="${key}" value="${esc(val ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${o.ph || ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
   return `<section class="label"><button class="tapline" style="border-top:0" data-act="tab" data-tab="foods"><span><b>食物库</b> <span class="sub">${Object.values(S.foods).filter(f => !f.del).length} 样${S.pending.length ? '，' + S.pending.length + ' 样待补全' : ''}</span></span><span class="go">打开</span></button></section><p></p>
+    ${typeof fxSettingsHtml === 'function' ? fxSettingsHtml() : ''}
     <section class="label"><h2>每日目标</h2><div class="bar4"></div>
       <p class="sub">数字由你自己定，也可以让 AI 按数据仓库里的 AGENTS.md 来改，改了这里会有提示。不填的那一项只记录，不画进度条。</p>
       ${s.updatedBy && s.updatedBy !== 'app' ? `<p class="kv">上次由 ${esc(s.updatedBy)} 修改${s.updated ? '，' + new Date(s.updated).toLocaleDateString('zh-CN') : ''}${s.note ? '。理由：' + esc(s.note) : ''}</p>` : ''}
