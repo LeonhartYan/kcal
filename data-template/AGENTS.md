@@ -123,7 +123,7 @@
 ```json
 {
   "version": 1,
-  "targets": { "kcal": 2000, "protein": 150, "fat": 60, "carb": 200 },
+  "targets": { "kcal": 2000, "protein": 150, "fat": 60, "carb": null, "carbPerKg": 2 },
   "goals": {
     "weight":  { "start": 75, "startDate": "2026-01-01", "target": 70, "date": "2026-04-01" },
     "bodyFat": { "start": 22, "startDate": "2026-01-01", "target": 18, "date": "2026-05-01" }
@@ -141,6 +141,9 @@
 ```
 
 - `targets`：每日摄入目标。`kcal` 千卡，`protein` `fat` `carb` 克。某一项不设就写 `null`。
+  - 碳水有三种设法：`carb` 是数字＝固定克数；`carb` 为 `null` 时按体重算，`carbPerKg` 是每公斤体重多少克（**没有这个键就按 2 算，这是默认**），体重用当天或之前最近一次 `body.json` 里的读数；`carb` 和 `carbPerKg` 都是 `null`＝不设。
+  - 所以 `carb: null` 不一定是“没有碳水目标”。查某天的碳水目标时按上面的规则算，别直接当成没有。
+  - 用户说“碳水改成每公斤 X 克”就改 `carbPerKg` 并把 `carb` 设为 `null`；说“碳水固定 X 克”就改 `carb`。
 - `goals.weight`：体重目标，`start` 和 `target` 一律是**公斤**（`unit` 只管应用里怎么显示）。`goals.bodyFat`：体脂率目标，单位 %。`startDate` 和 `date` 是 `YYYY-MM-DD`，`date` 必须晚于 `startDate`。不设某个目标就把它写成 `null`。
 - `sprayG`、`sprayOil`、`unit` 是用户在手机上设的，不要动。
 
