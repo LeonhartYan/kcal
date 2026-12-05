@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '17'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '18'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -42,7 +42,7 @@ const KEY = 'kcal.v1';
 const P = { body: 'body.json', foods: 'foods.json', pending: 'pending.json', dishes: 'dishes.json', settings: 'settings.json', log: d => `log/${d}.json`, health: d => `health/${d}.json` };
 const blank = () => ({
   v: 1,
-  settings: { targets: { kcal: null, protein: null, fat: null, carb: null }, sprayG: null, sprayOil: 'oil:olive', goals: { weight: null, bodyFat: null }, unit: 'kg', updated: null },
+  settings: { targets: { kcal: null, protein: null, fat: null, carb: null, carbPerKg: 2 }, sprayG: null, sprayOil: 'oil:olive', goals: { weight: null, bodyFat: null }, unit: 'kg', updated: null },
   local: { gh: { owner: '', repo: '', branch: 'main', token: '', private: null }, usdaKey: '', cnUrl: '' }, // 只留在这台手机，不会同步出去
   foods: {}, dishes: [], pending: [], logs: {}, health: {}, body: [], bodyInboxN: 0, shas: {}, dirty: {}, inboxSeen: [], lastSync: null, lastErr: null,
 });
@@ -413,6 +413,40 @@ function stackBar(t) {
   const s = macroShare(t); if (!s) return '';
   return `<div class="stack" role="img" aria-label="热量来源：脂肪 ${Math.round(s.f)}%，碳水 ${Math.round(s.c)}%，蛋白质 ${Math.round(s.p)}%">${['f', 'c', 'p'].map(k => s[k] > 0.5 ? `<span class="${k}" style="flex:${s[k].toFixed(1)}"></span>` : '').join('')}</div>`;
 }
+/* ---------- 实际生效的每日目标 ----------
+   碳水有三种设法，存在 settings.targets 里：
+   - 固定克数：carb 是数字
+   - 按体重：carb 为 null，carbPerKg 是每公斤体重多少克（没有这个键时按 2 算，这是默认）
+   - 不设：carb 和 carbPerKg 都是 null
+   按体重时，用当天或之前最近一次的体重读数（公斤）来算。 */
+const CARB_PER_KG = 2;
+const carbMode = t => t.carb != null ? 'fixed' : t.carbPerKg === null ? 'none' : 'kg';
+const carbPerKg = t => num(t.carbPerKg) ?? CARB_PER_KG;
+function weightOn(d) { // 当天或之前最近一次的体重；那之前都没有，就用最早的一次
+  const W = (S.body || []).filter(e => e && e.date && !e.del && num(e.weight) != null).sort((a, b) => a.date.localeCompare(b.date)); if (!W.length) return null; // 不借用 body.js 的函数：第一次画页面时它还没加载
+  return W.filter(e => e.date <= d).pop() || W[0];
+}
+function targetsNow(d = dstr()) {
+  const t = S.settings.targets || {}, mode = carbMode(t), out = { kcal: num(t.kcal), fat: num(t.fat), protein: num(t.protein), carb: null, carbMode: mode, carbPerKg: carbPerKg(t), carbW: null };
+  if (mode === 'fixed') out.carb = num(t.carb);
+  else if (mode === 'kg') { const w = weightOn(d); if (w) { out.carbW = w; out.carb = Math.round(out.carbPerKg * num(w.weight)); } }
+  return out;
+}
+const carbDesc = t => t.carbMode === 'fixed' ? `固定 ${trim(t.carb)} g` : t.carbMode === 'none' ? '不设' : `按体重每公斤 ${trim(t.carbPerKg)} g`;
+function macroKcalNote(t) { // 三大营养素目标加起来是多少千卡，和热量目标差多少。只陈述算术，不评判
+  if (t.kcal == null || t.fat == null || t.carb == null || t.protein == null) return '';
+  const m = 4 * t.protein + 4 * t.carb + 9 * t.fat, d = m - t.kcal;
+  return `按这几项目标，三大营养素合计约 ${kc(m)} 千卡（蛋白质、碳水每克 4 千卡，脂肪 9 千卡）${Math.abs(d) <= t.kcal * .05 ? '，和热量目标基本一致。' : `，比热量目标${d > 0 ? '多' : '少'} ${kc(Math.abs(d))} 千卡。`}`;
+}
+function setCarb(mode, val) { // 改碳水的设法，有变化才留痕
+  ui.carbUI = null;
+  const t = S.settings.targets, before = carbDesc(targetsNow()), was = [t.carb ?? null, t.carbPerKg === undefined ? CARB_PER_KG : t.carbPerKg];
+  if (mode === 'fixed') { t.carb = val; }
+  else if (mode === 'kg') { t.carb = null; t.carbPerKg = val ?? carbPerKg(t); }
+  else { t.carb = null; t.carbPerKg = null; }
+  if (was[0] === (t.carb ?? null) && was[1] === t.carbPerKg) return false;
+  logSetting(`targets.carb ${before} → ${carbDesc(targetsNow())}`); markDirty(P.settings); return true;
+}
 function logSetting(change) { // 目标的改动留痕，和 AI 写的 history 用同一个格式
   const st = S.settings; st.updated = nowISO(); st.updatedBy = 'app'; delete st.note;
   st.history = [...(Array.isArray(st.history) ? st.history : []), { at: st.updated, by: 'app', change }].slice(-30);
@@ -422,7 +456,7 @@ function noticeHtml() {
   return `<div class="note" style="margin:0 0 12px"><b>目标被改过</b>　${esc(n.by)} 于 ${new Date(n.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新了每日目标或长期目标。${n.note ? '理由：' + esc(n.note) : '没有写理由。'}<div class="chips"><button class="chip" data-act="noticeOk">知道了</button><button class="chip" data-act="tab" data-tab="settings">去看每日目标</button></div></div>`;
 }
 function viewToday() {
-  const d = ui.date, T = dayTotals(d), tg = S.settings.targets, burn = burnOf(d), h = S.health[d], isToday = d === dstr();
+  const d = ui.date, T = dayTotals(d), tg = targetsNow(d), burn = burnOf(d), h = S.health[d], isToday = d === dstr();
   const pct = tg.kcal ? Math.min(100, T.kcal / tg.kcal * 100) : 0, over = tg.kcal && T.kcal > tg.kcal;
   const macro = (k, cls) => `<div class="macro"><span class="k"><i class="sw ${cls}"></i>${NNAME[k]}</span>${tg[k] ? `<div class="track ${cls}"><span style="width:${Math.min(100, T[k] / tg[k] * 100).toFixed(1)}%"></span></div>` : '<span></span>'}<span class="v"><b>${g1(T[k])}</b>${tg[k] ? ' / ' + g1(tg[k]) : ''} g</span></div>`;
   const gap = burn == null ? null : burn - T.kcal;
@@ -690,49 +724,57 @@ function sheetHealthSetup() {
 }
 
 /* 趋势 */
+const TK = [['kcal', '热量', '千卡'], ['fat', '脂肪', 'g'], ['carb', '碳水', 'g'], ['protein', '蛋白质', 'g']]; // 趋势图可以看的四样
 function viewTrend() {
-  const N = ui.range, today = dstr(), tg = S.settings.targets.kcal;
-  const days = Array.from({ length: N }, (_, i) => { const d = addDays(today, i - N + 1), items = dayItems(d), t = sum(items), b = burnOf(d); return { d, has: items.length > 0, kcal: t.kcal, fat: t.fat, protein: t.protein, pending: t.pending, burn: b, gap: items.length && b != null ? b - t.kcal : null }; });
+  const N = ui.range, today = dstr(), K = ui.tk || 'kcal', [, KN, KU] = TK.find(q => q[0] === K), isK = K === 'kcal', tgAll = targetsNow(today), tg = tgAll[K];
+  const days = Array.from({ length: N }, (_, i) => { const d = addDays(today, i - N + 1), items = dayItems(d), t = sum(items), b = burnOf(d); return { d, has: items.length > 0, kcal: t.kcal, fat: t.fat, carb: t.carb, protein: t.protein, pending: t.pending, burn: b, gap: items.length && b != null ? b - t.kcal : null }; });
   const sel = days.find(x => x.d === ui.sel) || days[N - 1];
   const logged = days.filter(x => x.has), both = days.filter(x => x.gap != null && x.d !== today);
-  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  const max = Math.max(500, tg || 0, ...days.map(x => Math.max(x.has ? x.kcal : 0, x.burn || 0)));
-  const step = max > 3000 ? 1000 : 500, top = Math.ceil(max * 1.05 / step) * step;
+  const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null, fmt = isK ? kc : g1;
+  const max = Math.max(isK ? 500 : 20, tg || 0, ...days.map(x => Math.max(x.has ? x[K] : 0, isK ? x.burn || 0 : 0)));
+  const step = isK ? (max > 3000 ? 1000 : 500) : max > 300 ? 100 : max > 120 ? 50 : max > 50 ? 20 : 10, top = Math.ceil(max * 1.05 / step) * step;
   const W = 360, H = 200, L = 36, R = 6, T = 10, B = 24, pw = (W - L - R) / N, y = v => T + (H - T - B) * (1 - v / top), bw = Math.max(3, Math.min(22, pw - 2));
+  const col = isK ? 'var(--c)' : `var(--${K[0]})`;
   let svg = '';
   for (let v = 0; v <= top; v += step) svg += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L - 5}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="var(--ink2)">${v}</text>`;
   days.forEach((x, i) => {
     const cx = L + pw * i + pw / 2, on = x.d === sel.d;
     if (on) svg += `<rect x="${cx - pw / 2}" y="${T}" width="${pw}" height="${H - T - B}" fill="var(--field)"/>`;
-    if (x.has) { const yy = y(x.kcal), hh = H - B - yy, rr = Math.min(3, bw / 2, hh); svg += `<path d="M${cx - bw / 2},${H - B} v${-(hh - rr)} q0,${-rr} ${rr},${-rr} h${bw - 2 * rr} q${rr},0 ${rr},${rr} v${hh - rr} z" fill="var(--c)" opacity="${on ? 1 : .6}"/>`; }
-    if (x.burn != null) svg += `<line x1="${cx - pw / 2 + 1}" x2="${cx + pw / 2 - 1}" y1="${y(x.burn)}" y2="${y(x.burn)}" stroke="var(--ink)" stroke-width="3"/>`;
+    if (x.has && x[K] > 0) { const yy = y(x[K]), hh = H - B - yy, rr = Math.min(3, bw / 2, hh); svg += `<path d="M${cx - bw / 2},${H - B} v${-(hh - rr)} q0,${-rr} ${rr},${-rr} h${bw - 2 * rr} q${rr},0 ${rr},${rr} v${hh - rr} z" fill="${col}" opacity="${on ? 1 : .6}"/>`; }
+    if (isK && x.burn != null) svg += `<line x1="${cx - pw / 2 + 1}" x2="${cx + pw / 2 - 1}" y1="${y(x.burn)}" y2="${y(x.burn)}" stroke="var(--ink)" stroke-width="3"/>`;
     const [, m, dd] = x.d.split('-').map(Number), every = N > 14 ? 5 : N > 7 ? 2 : 1;
     if ((N - 1 - i) % every === 0) svg += `<text x="${cx}" y="${H - 7}" text-anchor="middle" font-size="10" fill="var(--ink2)" font-weight="${on ? 800 : 400}">${dd === 1 || i === 0 ? m + '/' + dd : dd}</text>`;
     svg += `<rect x="${cx - pw / 2}" y="0" width="${pw}" height="${H}" fill="transparent" data-act="selDay" data-d="${x.d}"><title>${x.d}</title></rect>`;
   });
   if (tg) svg += `<line x1="${L}" x2="${W - R}" y1="${y(tg)}" y2="${y(tg)}" stroke="var(--ink2)" stroke-width="1.5" stroke-dasharray="5 4"/>`;
   const row = (a, b) => `<div class="row"><span>${a}</span><span class="v">${b}</span></div>`;
+  const tgNote = !isK && tg && K === 'carb' && tgAll.carbMode === 'kg' ? `<div class="sub" style="padding:2px 0 6px">目标线按最近的体重算：${trim(r2(num(tgAll.carbW.weight)))} kg × ${trim(tgAll.carbPerKg)} = ${kc(tg)} g。</div>` : '';
+  const vs = k => tgAll[k] ? `　<span class="sub">目标 ${k === 'kcal' ? kc(tgAll[k]) : g1(tgAll[k])}</span>` : '';
   return `<div class="chips">${[7, 14, 30].map(n => `<button class="chip ${n === N ? 'on' : ''}" data-act="range" data-n="${n}">${n} 天</button>`).join('')}</div>
-  <section class="label"><h2>每天摄入和消耗（千卡）</h2><div class="bar4"></div>
-    <div class="legend"><span><i class="lg-bar"></i>摄入</span><span><i class="lg-tick"></i>消耗</span>${tg ? '<span><i class="lg-dash"></i>目标</span>' : ''}</div>
-    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="最近 ${N} 天每天的摄入和消耗，数值见下方表格">${svg}</svg>
-    <div class="bar4"></div>
+  <div class="chips" role="group" aria-label="图上看哪一样">${TK.map(([k, n]) => `<button class="chip ${k === K ? 'on' : ''}" data-act="trendK" data-k="${k}" aria-pressed="${k === K}">${k === 'kcal' ? '热量' : `<i class="sw ${k[0]}" aria-hidden="true"></i>${n}`}</button>`).join('')}</div>
+  <section class="label"><h2>${isK ? '每天摄入和消耗（千卡）' : `每天${KN}（g）`}</h2><div class="bar4"></div>
+    <div class="legend">${isK ? '<span><i class="lg-bar"></i>摄入</span><span><i class="lg-tick"></i>消耗</span>' : `<span><i class="lg-bar ${K[0]}"></i>${KN}</span>`}${tg ? '<span><i class="lg-dash"></i>目标</span>' : ''}</div>
+    <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${isK ? `最近 ${N} 天每天的摄入和消耗` : `最近 ${N} 天每天的${KN}`}，数值见下方表格">${svg}</svg>
+    ${tgNote}<div class="bar4"></div>
     <div class="row"><b>${dlabel(sel.d)}</b><span class="v sub">点柱子换一天</span></div>
     ${row('摄入', sel.has ? `<b>${kc(sel.kcal)}</b> 千卡${sel.pending ? `（${sel.pending} 样待补全）` : ''}` : '没有记录')}
+    ${sel.has ? row('脂肪', `<b>${g1(sel.fat)}</b> g${vs('fat')}`) + row('碳水', `<b>${g1(sel.carb)}</b> g${vs('carb')}`) + row('蛋白质', `<b>${g1(sel.protein)}</b> g${vs('protein')}`) : ''}
     ${row('消耗', sel.burn != null ? `<b>${kc(sel.burn)}</b> 千卡` : '没有数据')}
     ${row(sel.gap != null && sel.gap < 0 ? '盈余' : '赤字', sel.gap != null ? `<b>${kc(Math.abs(sel.gap))}</b> 千卡` : '–')}
   </section>
   <section class="meal"><div class="meal-h"><span class="t">这 ${N} 天</span><span class="k sub">记了 ${logged.length} 天</span></div>
     ${row('平均每天摄入', logged.length ? `<b>${kc(avg(logged.map(x => x.kcal)))}</b> 千卡` : '–')}
     ${row('平均每天脂肪', logged.length ? `<b>${g1(avg(logged.map(x => x.fat)))}</b> g` : '–')}
+    ${row('平均每天碳水', logged.length ? `<b>${g1(avg(logged.map(x => x.carb)))}</b> g` : '–')}
     ${row('平均每天蛋白质', logged.length ? `<b>${g1(avg(logged.map(x => x.protein)))}</b> g` : '–')}
     ${row('平均每天赤字', both.length ? `<b>${kc(avg(both.map(x => x.gap)))}</b> 千卡` : '–')}
     ${row('累计赤字', both.length ? `<b>${kc(both.reduce((s, x) => s + x.gap, 0))}</b> 千卡` : '–')}
     <div class="sub" style="padding:6px 0">赤字只统计摄入和消耗都有数据、并且已经过完的 ${both.length} 天。</div>
   </section>
   <section class="meal"><div class="meal-h"><span class="t">逐日</span></div>
-    <table class="t"><thead><tr><th>日期</th><th>摄入</th><th>脂肪 g</th><th>消耗</th><th>赤字</th></tr></thead><tbody>
-    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.burn != null ? kc(x.burn) : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
+    <table class="t wide"><thead><tr><th>日期</th><th>摄入</th><th>脂肪</th><th>碳水</th><th>蛋白质</th><th>消耗</th><th>赤字</th></tr></thead><tbody>
+    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.has ? g1(x.carb) : '–'}</td><td>${x.has ? g1(x.protein) : '–'}</td><td>${x.burn != null ? kc(x.burn) : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
+    <div class="sub" style="padding:6px 0">摄入、消耗、赤字的单位是千卡，脂肪、碳水、蛋白质是克。</div>
   </section>`;
 }
 
@@ -749,6 +791,16 @@ function viewFoods() {
 }
 
 /* 设置 */
+function carbBlock(inp) { // 碳水目标：按体重 / 固定克数 / 不设
+  const t = S.settings.targets, now = targetsNow(), mode = ui.carbUI || now.carbMode, w = now.carbW; // ui.carbUI：选了“固定”但还没有数字可填时，先只把输入框露出来
+  const kgLine = !w ? '还没有体重读数，暂时算不出来。上秤之后会自动算。'
+    : `最近体重 ${trim(r2(num(w.weight)))} kg（${md(w.date)}）× ${trim(now.carbPerKg)} = <b>${kc(now.carb)}</b> g。体重变了会跟着变。`;
+  return `<div class="carb-t"><label class="f">碳水</label>
+      <div class="chips" role="group" aria-label="碳水目标怎么定">${[['kg', '按体重'], ['fixed', '固定克数'], ['none', '不设']].map(([v, n]) => `<button class="chip ${mode === v ? 'on' : ''}" data-act="carbMode" data-v="${v}" aria-pressed="${mode === v}">${n}</button>`).join('')}</div>
+      ${mode === 'kg' ? `<div class="grid2">${inp('t.carbPerKg', '每公斤体重 g', trim(now.carbPerKg), { mode: 'decimal', ph: String(CARB_PER_KG) })}<div></div></div><p class="kv" id="carbKg">${kgLine}</p>`
+      : mode === 'fixed' ? `<div class="grid2">${inp('t.carb', '每天 g', trim(t.carb), { mode: 'decimal' })}<div></div></div>`
+      : '<p class="kv">不设碳水目标：照样记录，只是不画进度条。</p>'}</div>`;
+}
 function viewSettings() {
   const s = S.settings, g = S.local.gh, t = s.targets;
   const inp = (key, label, val, o = {}) => `<div><label class="f" for="s_${key}">${label}</label><input class="inp" id="s_${key}" data-set="${key}" value="${esc(val ?? '')}" ${o.type ? `type="${o.type}"` : ''} ${o.mode ? `inputmode="${o.mode}"` : ''} placeholder="${o.ph || ''}" autocomplete="off" autocapitalize="off" spellcheck="false"></div>`;
@@ -758,7 +810,9 @@ function viewSettings() {
     <section class="label"><h2>每日目标</h2><div class="bar4"></div>
       <p class="sub">数字由你自己定，也可以让 AI 按数据仓库里的 AGENTS.md 来改，改了这里会有提示。不填的那一项只记录，不画进度条。</p>
       ${s.updatedBy && s.updatedBy !== 'app' ? `<p class="kv">上次由 ${esc(s.updatedBy)} 修改${s.updated ? '，' + new Date(s.updated).toLocaleDateString('zh-CN') : ''}${s.note ? '。理由：' + esc(s.note) : ''}</p>` : ''}
-      <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.carb', '碳水 g', trim(t.carb), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div>
+      <div class="grid2">${inp('t.kcal', '热量 千卡', trim(t.kcal), { mode: 'decimal' })}${inp('t.fat', '脂肪 g', trim(t.fat), { mode: 'decimal' })}${inp('t.protein', '蛋白质 g', trim(t.protein), { mode: 'decimal' })}</div>
+      ${carbBlock(inp)}
+      ${(n => n ? `<p class="kv" id="macroNote">${n}</p>` : '')(macroKcalNote(targetsNow()))}
       <p></p><button class="btn pri wide" data-act="saveTargets">保存目标</button></section><p></p>
     <section class="label"><h2>喷壶</h2><div class="bar4"></div>
       <div class="row"><span>${s.sprayG ? `每下 <b>${trim(s.sprayG)} g</b>` : '还没校准'}</span><button class="link" data-act="recal" style="min-height:0">${s.sprayG ? '重新校准' : '去校准'}</button></div></section><p></p>
@@ -927,6 +981,7 @@ const ACT = {
   saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
   selDay(el) { ui.sel = el.dataset.d; render(); },
   range(el) { ui.range = +el.dataset.n; render(); },
+  trendK(el) { ui.tk = el.dataset.k; render(); },
   async connect(el) { // 直接读输入框：手机上点按钮时输入框不一定先失焦，change 事件可能还没触发
     for (const k of ['owner', 'repo', 'token']) { const i = document.getElementById('s_gh.' + k); if (i) S.local.gh[k] = i.value.trim(); }
     save(); document.activeElement?.blur?.();
@@ -939,9 +994,18 @@ const ACT = {
   },
   saveTargets() {
     const t = S.settings.targets, ch = []; let edited = false; // 输入框失焦时可能已经自动存过一次，所以“有没有改”看的是输入框和刚打开页面时比
-    for (const k of ['kcal', 'fat', 'carb', 'protein']) { const i = document.getElementById('s_t.' + k); if (!i) continue; if (i.value.trim() !== i.defaultValue.trim()) edited = true; const v = num(i.value.trim()) ?? null, old = t[k] ?? null; if (v !== old) { ch.push(`targets.${k} ${old ?? '空'} → ${v ?? '空'}`); t[k] = v; } }
+    for (const k of ['kcal', 'fat', 'protein']) { const i = document.getElementById('s_t.' + k); if (!i) continue; if (i.value.trim() !== i.defaultValue.trim()) edited = true; const v = num(i.value.trim()) ?? null, old = t[k] ?? null; if (v !== old) { ch.push(`targets.${k} ${old ?? '空'} → ${v ?? '空'}`); t[k] = v; } }
     if (ch.length) { logSetting(ch.join('，')); markDirty(P.settings); }
-    document.activeElement?.blur?.(); render(); toast(ch.length || edited ? '目标存好了' : '目标没有变化');
+    const ci = document.getElementById('s_t.carb'), pi = document.getElementById('s_t.carbPerKg'); let cOk = true;
+    if (ci) { if (ci.value.trim() !== ci.defaultValue.trim()) edited = true; const v = num(ci.value.trim()); if (v != null && v > 0) { if (setCarb('fixed', v)) ch.push('carb'); } else if (ci.value.trim()) cOk = false; }
+    if (pi) { if (pi.value.trim() !== pi.defaultValue.trim()) edited = true; const v = num(pi.value.trim()); if (v != null && v > 0 && v <= 15) { if (setCarb('kg', v)) ch.push('carb'); } else if (pi.value.trim()) cOk = false; }
+    document.activeElement?.blur?.(); render(); toast(!cOk ? '碳水那一项不是有效的数字，没有改' : ch.length || edited ? '目标存好了' : '目标没有变化');
+  },
+  carbMode(el) { // 换设法时就存：换成“固定”时，先填上现在按体重算出来的数，免得目标一下子没了
+    const v = el.dataset.v, now = targetsNow(); ui.carbUI = null; if (v === now.carbMode) return render();
+    if (v === 'fixed' && now.carb == null) { ui.carbUI = 'fixed'; render(); document.getElementById('s_t.carb')?.focus(); return toast('改成固定克数，填个数字再保存'); }
+    const changed = v === 'fixed' ? setCarb('fixed', now.carb) : setCarb(v);
+    render(); if (changed) toast(v === 'fixed' ? (now.carb != null ? `改成固定 ${kc(now.carb)} g，可以再改数字` : '改成固定克数，填个数字再保存') : v === 'kg' ? '改成按体重算' : '不设碳水目标了');
   },
   saveKeys() {
     const u = document.getElementById('s_usdaKey'), c = document.getElementById('s_cnUrl'); if (u) S.local.usdaKey = u.value.trim(); if (c) S.local.cnUrl = c.value.trim();
@@ -966,11 +1030,17 @@ document.addEventListener('input', e => {
   else if (k === 'foodQ') { ui.foodQ = el.value; const all = matchFoods(ui.foodQ); const list = ui.foodQ.trim() ? all : Object.values(S.foods).filter(f => !f.del).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh')); $('#foodList').innerHTML = list.map(f => foodRow(f, 'editFood', f.verified ? '已核对' : (f.n ? '未核对' : '待补全'))).join('') || '<p class="sub">没有匹配的食物。</p>'; }
   else if (k === 'basis') syncBasis();
 });
+function refreshCarbLine() { // 不重画整页（输入框会丢焦点），只更新算出来的那两行字
+  const now = targetsNow(), a = document.getElementById('carbKg'), b = document.getElementById('macroNote'), n = macroKcalNote(now);
+  if (a && now.carbW) a.innerHTML = `最近体重 ${trim(r2(num(now.carbW.weight)))} kg（${md(now.carbW.date)}）× ${trim(now.carbPerKg)} = <b>${kc(now.carb)}</b> g。体重变了会跟着变。`;
+  if (b) b.textContent = n;
+}
 document.addEventListener('change', async e => {
   const el = e.target, set = el.dataset.set;
   if (set) {
     const v = el.value.trim();
-    if (set.startsWith('t.')) { const k = set.slice(2), old = S.settings.targets[k] ?? null, nv = num(v) ?? null; if (nv !== old) { S.settings.targets[k] = nv; logSetting(`targets.${k} ${old ?? '空'} → ${nv ?? '空'}`); markDirty(P.settings); } }
+    if (set === 't.carb' || set === 't.carbPerKg') { const nv = num(v); if (nv != null && nv > 0 && (set === 't.carb' || nv <= 15)) { setCarb(set === 't.carb' ? 'fixed' : 'kg', nv); refreshCarbLine(); } }
+    else if (set.startsWith('t.')) { const k = set.slice(2), old = S.settings.targets[k] ?? null, nv = num(v) ?? null; if (nv !== old) { S.settings.targets[k] = nv; logSetting(`targets.${k} ${old ?? '空'} → ${nv ?? '空'}`); markDirty(P.settings); } refreshCarbLine(); }
     else if (set.startsWith('gh.')) { S.local.gh[set.slice(3)] = v; save(); }
     else if (set === 'usdaKey') { S.local.usdaKey = v; save(); }
     else if (set === 'cnUrl') { S.local.cnUrl = v; save(); }

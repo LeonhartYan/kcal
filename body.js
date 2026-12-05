@@ -159,7 +159,7 @@ function readout(key, alt) {
   return `<div class="ro ${alt ? 'alt' : ''}" data-act="bodyEntry" role="button" tabindex="0"><span class="l">${m[1]}</span><span class="v ${bFmt(m, e[key]).length > 4 ? 'long' : ''}">${bFmt(m, e[key])}</span><span class="u">${bU(m)}</span><span class="d">${dlt == null ? '首次读数' : `较上次 ${signed(dlt, m[3])}`}</span></div>`;
 }
 function varsBlock() { // 今天能控制的：只看做没做，不评好坏
-  const t = dstr(), T = dayTotals(t), n = dayItems(t).length, tg = S.settings.targets, burn = burnOf(t), W = bodyList().filter(e => e.weight != null), tw = W.find(e => e.date === t);
+  const t = dstr(), T = dayTotals(t), n = dayItems(t).length, tg = targetsNow(t), burn = burnOf(t), W = bodyList().filter(e => e.weight != null), tw = W.find(e => e.date === t);
   const cell = (on, name, val, sub, attrs) => `<button class="var ${on ? 'on' : ''}" ${attrs}><span class="lamp" aria-hidden="true"></span><span class="n">${name}</span><span class="v">${val}</span><span class="s">${sub}</span></button>`;
   const days = Array.from({ length: 14 }, (_, i) => addDays(t, i - 13)), have = new Set(W.map(e => e.date)), cnt = days.filter(d => have.has(d)).length;
   let streak = 0; for (let d = have.has(t) ? t : addDays(t, -1); have.has(d); d = addDays(d, -1)) streak++;
