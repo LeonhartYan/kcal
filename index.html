@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.KCAL_V="18";
+<script>window.KCAL_V="19";
 /* 脚本出错或者有文件没加载出来时，在页面上说出来，不然手机上看起来就是“点了没反应” */
 window.addEventListener("error",function(e){var el=e.target,m=el&&(el.tagName==="SCRIPT"||el.tagName==="LINK")?"有文件没加载出来："+String(el.src||el.href).split("/").pop()+"。到“更多”最下面点“检查更新”":e.message?"出错了："+e.message+(e.filename?"（"+e.filename.split("/").pop().split("?")[0]+":"+e.lineno+"）":""):"";if(!m)return;var t=document.getElementById("toast");if(t){t.textContent=m;t.hidden=false}},true);
 window.addEventListener("unhandledrejection",function(e){var t=document.getElementById("toast");if(t){t.textContent="出错了："+((e.reason&&e.reason.message)||e.reason||"");t.hidden=false}});
@@ -170,6 +170,13 @@ textarea.inp{min-height:70px}
 .amt{display:flex;align-items:center;gap:10px;margin:10px 0 6px}
 .amt input{font-size:34px;font-weight:900;text-align:right;min-height:60px;flex:1;min-width:0}
 .amt .u{font-size:20px;font-weight:800;min-width:34px}
+/* 份量的单位：一排连在一起的小按钮，右边是换算成其他单位的数 */
+.amt-u{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 8px}
+.seg{display:inline-flex;border:1.5px solid var(--ink);border-radius:2px;overflow:hidden}
+.seg button{min-height:40px;min-width:46px;padding:0 10px;font-size:14px;font-weight:700;color:var(--ink);background:transparent;border-left:1px solid var(--line)}
+.seg button:first-child{border-left:0}
+.seg button.on{background:var(--ink);color:var(--paper)}
+.conv{flex:1 1 150px;min-width:0;font-size:13px;line-height:1.5;color:var(--ink2);text-align:right}.conv span{white-space:nowrap}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
 .chip{min-height:40px;padding:0 12px;border:2px solid var(--line);border-radius:20px;font-weight:700;font-size:14px;background:var(--paper)}
 .chip.on{border-color:var(--ink);background:var(--ink);color:var(--paper)}
@@ -246,7 +253,7 @@ html[lang=en] .g-bar em::before{content:"plan"}
 .datenav{margin-left:-10px}
 #sync{padding:0}
 /* 标题和粗体统一衬线，正文无衬线 */
-h1,h2,h3,b,strong,.btn,.chip,label.f,.sec,.meal-h .t,.datenav .d,.cy-sub,#tabs button.on,#tabs .scan,.tag,.g-nums .now,#top h1,.datenav button,.label h2,.macro .k,.item .nm,.btn.quiet,#tabs button,.sh-h h3,.amt .u,.step button,#scanner .hd,#scanner .hd button,table.t th,#toast,#tabs::before,body.cy-on #top h1,.cy-mani,.cy-top b,.cy-doc .w,.cy-h h2,.cmp .bar::after,.cmp .tag,.cmp2 .tag,.big .u,.var:not(.on) .v{font-family:var(--serif)}
+h1,h2,h3,b,strong,.btn,.chip,.seg button,label.f,.sec,.meal-h .t,.datenav .d,.cy-sub,#tabs button.on,#tabs .scan,.tag,.g-nums .now,#top h1,.datenav button,.label h2,.macro .k,.item .nm,.btn.quiet,#tabs button,.sh-h h3,.amt .u,.step button,#scanner .hd,#scanner .hd button,table.t th,#toast,#tabs::before,body.cy-on #top h1,.cy-mani,.cy-top b,.cy-doc .w,.cy-h h2,.cmp .bar::after,.cmp .tag,.cmp2 .tag,.big .u,.var:not(.on) .v{font-family:var(--serif)}
 .row b,.item .r b,.meal-h .k,.macro .v b,.tapline b,.kv b,.list .r b{font-family:var(--din)}
 /* 大数字用最粗的一档 */
 .big .n,.step .n,.prev b,.amt input{font-weight:900;letter-spacing:-.5px}
@@ -332,7 +339,7 @@ body{background:transparent}
 }
 
 </style>
-<link rel="stylesheet" href="body.css?v=18">
+<link rel="stylesheet" href="body.css?v=19">
 </head>
 <body>
 <header id="top"></header>
@@ -363,10 +370,10 @@ body{background:transparent}
 </section>
 
 <div id="toast" hidden role="status"></div>
-<script src="i18n.js?v=18"></script>
-<script src="app.js?v=18"></script>
-<script src="body.js?v=18"></script>
-<script src="tag.js?v=18"></script>
-<script src="fx.js?v=18"></script>
+<script src="i18n.js?v=19"></script>
+<script src="app.js?v=19"></script>
+<script src="body.js?v=19"></script>
+<script src="tag.js?v=19"></script>
+<script src="fx.js?v=19"></script>
 </body>
 </html>

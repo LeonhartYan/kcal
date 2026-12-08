@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '18'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '19'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -523,8 +523,28 @@ function renderResults() {
 }
 
 /* 填份量 */
+/* ---------- 录入份量时可以换单位 ----------
+   存下来的永远是食物自己的单位（克或毫升），换单位只影响输入框里显示和输入的数。
+   每样食物记住上次用的单位（只存在这台设备上），没用过就是克 / 毫升。 */
+const AMT_U = { // [单位, 合多少克或毫升, 显示几位小数]
+  g: [['g', 1, 1], ['oz', 28.349523125, 2], ['lb', 453.59237, 3], ['kg', 1000, 3]],
+  ml: [['ml', 1, 1], ['fl oz', 29.5735295625, 2], ['L', 1000, 3]],
+};
+const amtUnits = f => AMT_U[f.unit] || null;
+const amtUOf = (f, u) => (amtUnits(f) || []).find(q => q[0] === u) || null;
+const amtMemo = (() => { try { return JSON.parse(localStorage.getItem('kcal.amtU') || '{}') || {}; } catch { return {}; } })();
+function amtRemember(id, u) {
+  if (u === 'g' || u === 'ml') delete amtMemo[id]; else amtMemo[id] = u;
+  const k = Object.keys(amtMemo); if (k.length > 300) delete amtMemo[k[0]]; // 只留最近 300 样
+  try { localStorage.setItem('kcal.amtU', JSON.stringify(amtMemo)); } catch { }
+}
+const amtFmt = (base, U) => { const v = base / U[1], p = 10 ** U[2]; return String(Math.round(v * p) / p); }; // 食物单位的数 → 显示用的数
+function amtParse(s) { // “0.5”“.5”“1,5”（逗号当小数点）“1,250”（千分位）都认
+  s = String(s || '').trim().replace(/\s/g, ''); if (/^\d*,\d{1,2}$/.test(s)) s = s.replace(',', '.');
+  return num(s);
+}
 function sheetAmount(food, o = {}) {
-  ui.amt = { food, meal: o.meal || ui.addMeal || autoMeal(), item: o.item || null, isNew: !S.foods[food.id], banner: o.banner || '', amount: o.item ? o.item.amount : (lastAmount(food.id) ?? food.serving?.size ?? (food.unit === '份' ? 1 : 100)) };
+  ui.amt = { food, u: amtUOf(food, amtMemo[food.id]) ? amtMemo[food.id] : food.unit, meal: o.meal || ui.addMeal || autoMeal(), item: o.item || null, isNew: !S.foods[food.id], banner: o.banner || '', amount: o.item ? o.item.amount : (lastAmount(food.id) ?? food.serving?.size ?? (food.unit === '份' ? 1 : 100)) };
   renderAmount();
 }
 function renderAmount() {
@@ -537,7 +557,7 @@ function renderAmount() {
     <div class="kv">${f.brand ? esc(f.brand) + '　' : ''}来源：${esc(srcName(f.source))}${f.verified ? '，已核对' : ''}${f.sourceNote ? '　' + esc(f.sourceNote) : ''}</div>
     ${a.banner ? `<div class="note">${a.banner}</div>` : ''}
     ${!f.n ? `<div class="note bad">这样食物还没有营养数据。可以先记下吃了多少，数据补全后自动算进去。</div>` : ''}
-    <div class="amt"><input class="inp" id="amt" data-in="amt" inputmode="decimal" value="${trim(a.amount)}" aria-label="吃了多少"><span class="u">${f.unit}</span></div>
+    ${amtBox(a)}
     <div class="chips">${chips.map(([v, t]) => `<button class="chip" data-act="amtChip" data-v="${v}">${t}</button>`).join('')}</div>
     <div class="prev" id="prev"></div>
     ${chk}
@@ -547,11 +567,23 @@ function renderAmount() {
     <div class="center">${a.item ? `<button class="link" data-act="delItem">删掉这条</button>` : ''}${S.foods[f.id] ? `<button class="link" data-act="editFoodFromAmt">改这样食物的数据</button>` : ''}</div>`);
   renderPrev();
 }
+function amtBox(a) {
+  const f = a.food, list = amtUnits(f), U = amtUOf(f, a.u);
+  if (!list || !U) return `<div class="amt"><input class="inp" id="amt" data-in="amt" inputmode="decimal" value="${trim(a.amount)}" aria-label="吃了多少"><span class="u">${f.unit}</span></div>`;
+  return `<div class="amt"><input class="inp" id="amt" data-in="amt" inputmode="decimal" value="${a.amount ? amtFmt(a.amount, U) : ''}" aria-label="吃了多少" aria-describedby="amtConv"><span class="u" id="amtU">${U[0]}</span></div>
+    <div class="amt-u"><div class="seg" role="group" aria-label="单位">${list.map(([u]) => `<button class="${u === a.u ? 'on' : ''}" data-act="amtUnit" data-u="${u}" aria-pressed="${u === a.u}">${u}</button>`).join('')}</div>
+    <span class="conv" id="amtConv" aria-live="polite"></span></div>`;
+}
+function renderConv() { // 输入框下面那行：同一个量换成其他单位是多少
+  const a = ui.amt, el = document.getElementById('amtConv'), list = amtUnits(a.food); if (!el || !list) return;
+  el.innerHTML = a.amount > 0 ? '= ' + list.filter(q => q[0] !== a.u).map(q => `<span>${amtFmt(a.amount, q)} ${q[0]}</span>`).join(' / ') : ''; // 每一项不拆开换行
+}
 function renderPrev() {
   const a = ui.amt, n = calcN(a.food, a.amount || 0) || {};
   $('#prev').innerHTML = [['kcal', '千卡', kc], ['fat', '脂肪 g', g1], ['carb', '碳水 g', g1], ['protein', '蛋白质 g', g1]].map(([k, l, f]) => `<div><b>${a.food.n ? f(n[k] ?? 0) : '–'}</b><span>${l}</span></div>`).join('');
   $('#commit').textContent = a.item ? '保存修改' : `记到${MNAME[a.meal]}`;
   $('#commit').disabled = !(a.amount > 0);
+  renderConv();
 }
 function addItem(date, meal, food, amount, extra = {}) {
   if (!S.foods[food.id]) { S.foods[food.id] = food; markDirty(P.foods); }
@@ -917,7 +949,14 @@ const ACT = {
   pickRemote(el) { const f = ui.remote?.[+el.dataset.i]; if (f) sheetAmount(S.foods[f.id] || f); },
   async usda(el) { ui.remoteBusy = true; renderResults(); try { ui.remote = await searchUSDA(ui.q.trim(), !!el.dataset.branded); } catch (e) { ui.remote = []; toast('USDA 没连上，或者查询次数用完了'); } ui.remoteBusy = false; renderResults(); },
   copyYesterday() { const y = live(getLog(addDays(ui.date, -1)).meals[ui.addMeal]); for (const it of y) ensureLog(ui.date).meals[ui.addMeal].push({ ...it, id: uid(), t: nowISO() }); touchLog(ui.date); closeSheet(); render(); toast(`照抄了 ${y.length} 样`); },
-  amtChip(el) { ui.amt.amount = +el.dataset.v; $('#amt').value = trim(ui.amt.amount); renderPrev(); },
+  amtChip(el) { const a = ui.amt, U = amtUOf(a.food, a.u); a.amount = +el.dataset.v; $('#amt').value = U ? amtFmt(a.amount, U) : trim(a.amount); renderPrev(); },
+  amtUnit(el) { // 换单位：量不变，只是输入框里换成新单位的数
+    const a = ui.amt, U = amtUOf(a.food, el.dataset.u); if (!U || U[0] === a.u) return;
+    a.u = U[0]; amtRemember(a.food.id, a.u);
+    const i = $('#amt'); i.value = a.amount > 0 ? amtFmt(a.amount, U) : ''; $('#amtU').textContent = U[0];
+    for (const b of document.querySelectorAll('[data-act="amtUnit"]')) { const on = b.dataset.u === a.u; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+    renderConv();
+  },
   amtMeal(el) { ui.amt.meal = el.dataset.meal; for (const c of document.querySelectorAll('#mealChips .chip')) c.classList.toggle('on', c.dataset.meal === ui.amt.meal); renderPrev(); },
   verify() { const f = ui.amt.food; f.verified = true; f.updated = nowISO(); if (S.foods[f.id]) { S.foods[f.id] = f; markDirty(P.foods); } renderAmount(); toast('标成已核对'); },
   editFoodFromAmt() { sheetFood(ui.amt.food, { then: ui.amt.item ? null : ui.amt.meal }); },
@@ -1026,7 +1065,7 @@ document.addEventListener('click', e => {
 document.addEventListener('input', e => {
   const el = e.target, k = el.dataset.in;
   if (k === 'q') { ui.q = el.value; ui.remote = null; renderResults(); }
-  else if (k === 'amt') { ui.amt.amount = num(el.value) || 0; renderPrev(); }
+  else if (k === 'amt') { const U = amtUOf(ui.amt.food, ui.amt.u), v = amtParse(el.value); ui.amt.amount = v > 0 ? v * (U ? U[1] : 1) : 0; renderPrev(); }
   else if (k === 'foodQ') { ui.foodQ = el.value; const all = matchFoods(ui.foodQ); const list = ui.foodQ.trim() ? all : Object.values(S.foods).filter(f => !f.del).sort((a, b) => (a.name || '').localeCompare(b.name || '', 'zh')); $('#foodList').innerHTML = list.map(f => foodRow(f, 'editFood', f.verified ? '已核对' : (f.n ? '未核对' : '待补全'))).join('') || '<p class="sub">没有匹配的食物。</p>'; }
   else if (k === 'basis') syncBasis();
 });
