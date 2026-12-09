@@ -1116,6 +1116,9 @@ document.addEventListener('change', async e => {
 $('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = normCode($('#scanCode').value); if (c.length < 8) return scanMsg('条码至少 8 位数字'); if (!gtinOk(c)) return scanMsg('这串数字的校验位不对，可能输错了一位，再看一眼'); scanClose(); scanDone(c); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
 
+// Keep the existing Body tab compatible with the energy refactor.
+const burnOf = d => energyOf(d).burn;
+
 /* ---------- 启动 ---------- */
 document.addEventListener('DOMContentLoaded', hkCallback); // 等 body.js 也加载完，体重才有地方放
 $('#toast').addEventListener('click', () => { $('#toast').hidden = true; });
