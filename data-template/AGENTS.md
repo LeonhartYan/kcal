@@ -162,6 +162,8 @@
 
 - 某天吃了多少：读 `log/YYYY-MM-DD.json` 的 `totals`（`kcal`、`fat`、`carb`、`protein` 等，`pending` 是还没算进去的条数）。
 - 某天的赤字：`health/YYYY-MM-DD.json` 的 `active + basal` 减去当天 `totals.kcal`。当天还没过完时，消耗只是截至上次更新的数。
+- `active` 和 `basal` 都是 `null`、但有 `observed` 时：应用对**已经过完的日子**用 `observed.totalEnergy`（没有就用 `observed.active + observed.basal`，两项都要有）当消耗，并标成“未确认全天”；**今天**的 `observed` 只显示，不算赤字。只有静息、没有活动的 `observed` 不算。
+- 身体页的“累计”：总消耗＝所有已经过完、有消耗的日子加在一起；总赤字只算吃和消耗都有记录的日子。
 - 每条记录里的 `n` 是记录当时算好的快照，汇总时直接相加，不用回查食物库。`del: true` 的条目跳过。
 
 ## 日志的结构（一般只读）

@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '19'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '20'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,7 +79,31 @@ function sum(items) {
 }
 const dayItems = d => MEALS.flatMap(([m]) => live(getLog(d).meals[m]));
 const dayTotals = d => sum(dayItems(d));
-const burnOf = d => { const h = S.health[d]; if (!h) return null; const a = num(h.active), b = num(h.basal); return a == null && b == null ? null : (a || 0) + (b || 0); };
+/* 当天消耗。active/basal 是确认过的数；AI 同步 Apple 健康时，没把握是全天的数只写在 observed 里（active/basal 留空）。
+   已经过完的日子，observed 有总能量、或者活动和静息都有，就拿来用，标成“未确认全天”（part）；
+   今天的 observed 只是截至目前的数，不当成全天消耗，也不拿来算赤字（today）。 */
+function burnInfo(d) {
+  const h = S.health[d]; if (!h) return null;
+  const a = num(h.active), b = num(h.basal);
+  if (a != null || b != null) return { kcal: (a || 0) + (b || 0), a, b, part: false, today: false };
+  const o = h.observed || {}, oa = num(o.active), ob = num(o.basal), ot = num(o.totalEnergy) ?? (oa != null && ob != null ? oa + ob : null);
+  return ot == null ? null : { kcal: ot, a: oa, b: ob, part: true, today: d >= dstr() };
+}
+const burnOf = d => { const i = burnInfo(d); return i && !i.today ? i.kcal : null; };
+const isDay = d => /^\d{4}-\d\d-\d\d$/.test(d);
+function burnTotals(from = null, to = addDays(dstr(), -1)) { // 已经过完的日子里，消耗加在一起；两边都有记录的日子，赤字加在一起
+  const out = { burn: 0, nBurn: 0, part: 0, gap: 0, nGap: 0, rough: 0, first: null, last: null };
+  for (const d of Object.keys(S.health).filter(isDay).sort()) {
+    if (d > to || (from && d < from)) continue;
+    const i = burnInfo(d); if (!i || i.today) continue;
+    out.burn += i.kcal; out.nBurn++; if (i.part) out.part++; out.first = out.first || d; out.last = d;
+    const items = dayItems(d); if (!items.length) continue;
+    const T = sum(items), l = S.logs[d];
+    out.gap += i.kcal - T.kcal; out.nGap++;
+    if (i.part || T.pending || l?.complete === false || S.health[d]?.complete === false) out.rough++;
+  }
+  return out;
+}
 function autoMeal() { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack'; }
 function recentFoods(limit = 12) {
   const seen = new Map(); let d = dstr();
@@ -302,7 +326,7 @@ function applyRemote(path, data) {
     const d = path.slice(4, 14), r = normLog(data, d);
     if (mine && S.logs[d]) { for (const [m] of MEALS) r.meals[m] = mergeById(S.logs[d].meals[m], r.meals[m]); r.updated = nowISO(); }
     delete r.totals; delete r.version; S.logs[d] = r;
-  } else if (path.startsWith('health/')) { const d = path.slice(7, 17); if (!mine || stamp(data) > stamp(S.health[d] || {})) S.health[d] = data; }
+  } else if (path.startsWith('health/')) { const d = path.slice(7, 17); if (isDay(d) && path.length === 22 && (!mine || stamp(data) > stamp(S.health[d] || {}))) S.health[d] = data; } // 只认 health/YYYY-MM-DD.json
 }
 function backfill() { // AI 把营养数据补上之后，回填之前记下的“待补全”条目
   for (const [d, l] of Object.entries(S.logs)) {
@@ -350,7 +374,7 @@ async function sync() {
       for (const x of (r ? (Array.isArray(r.data) ? r.data : r.data.days || [r.data]) : [])) {
         const d = String(x.date || '').slice(0, 10);
         if (!/^\d{4}-\d\d-\d\d$/.test(d)) continue;
-        if (num(x.active) != null || num(x.basal) != null) { S.health[d] = { date: d, active: num(x.active), basal: num(x.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(d)] = true; }
+        if (num(x.active) != null || num(x.basal) != null) { S.health[d] = { ...(S.health[d] || {}), date: d, active: num(x.active), basal: num(x.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(d)] = true; }
         if (typeof bodyFromShortcut === 'function') bodyFromShortcut(d, x);
       }
       S.inboxSeen = [...S.inboxSeen, f.sha].slice(-300);
@@ -456,7 +480,7 @@ function noticeHtml() {
   return `<div class="note" style="margin:0 0 12px"><b>目标被改过</b>　${esc(n.by)} 于 ${new Date(n.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新了每日目标或长期目标。${n.note ? '理由：' + esc(n.note) : '没有写理由。'}<div class="chips"><button class="chip" data-act="noticeOk">知道了</button><button class="chip" data-act="tab" data-tab="settings">去看每日目标</button></div></div>`;
 }
 function viewToday() {
-  const d = ui.date, T = dayTotals(d), tg = targetsNow(d), burn = burnOf(d), h = S.health[d], isToday = d === dstr();
+  const d = ui.date, T = dayTotals(d), tg = targetsNow(d), burn = burnOf(d), bi = burnInfo(d), h = S.health[d], isToday = d === dstr();
   const pct = tg.kcal ? Math.min(100, T.kcal / tg.kcal * 100) : 0, over = tg.kcal && T.kcal > tg.kcal;
   const macro = (k, cls) => `<div class="macro"><span class="k"><i class="sw ${cls}"></i>${NNAME[k]}</span>${tg[k] ? `<div class="track ${cls}"><span style="width:${Math.min(100, T[k] / tg[k] * 100).toFixed(1)}%"></span></div>` : '<span></span>'}<span class="v"><b>${g1(T[k])}</b>${tg[k] ? ' / ' + g1(tg[k]) : ''} g</span></div>`;
   const gap = burn == null ? null : burn - T.kcal;
@@ -470,7 +494,8 @@ function viewToday() {
     ${macro('fat', 'f')}${macro('carb', 'c')}${macro('protein', 'p')}
     <div class="row"><span class="sub">其中 饱和脂肪 ${g1(T.satFat)} g　糖 ${g1(T.sugar)} g　纤维 ${g1(T.fiber)} g　钠 ${kc(T.sodium)} mg</span></div>
     <div class="bar4"></div>
-    <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${h ? `活动 ${kc(num(h.active))} + 静息 ${kc(num(h.basal))}` : '来自 Apple 健康'}</span></span><span class="v">${burn == null ? '<span class="go">还没有数据，点这里</span>' : `<b>${kc(burn)}</b> 千卡`}</span></button>
+    <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${bi ? (bi.a != null || bi.b != null ? `活动 ${bi.a != null ? kc(bi.a) : '–'} + 静息 ${bi.b != null ? kc(bi.b) : '–'}` : 'Apple 健康总能量') : '来自 Apple 健康'}</span></span><span class="v">${!bi ? '<span class="go">还没有数据，点这里</span>' : bi.today ? `<span class="sub">目前</span> <b>${kc(bi.kcal)}</b> 千卡` : `<b>${kc(burn)}</b> 千卡`}</span></button>
+    ${bi?.today ? `<div class="sub">这是 Apple 健康截至目前同步到的数${h?.updated ? `（${new Date(h.updated).toTimeString().slice(0, 5)}）` : ''}，今天还没过完，不算赤字。</div>` : bi?.part ? '<div class="sub">这是 Apple 健康同步来的数，没确认是全天的。</div>' : ''}
     ${gap == null ? '' : `<div class="row"><b>${gap >= 0 ? '赤字' : '盈余'}</b><span class="v"><b style="font-size:22px">${kc(Math.abs(gap))}</b> 千卡</span></div>`}
     ${gap != null && isToday ? `<div class="sub">今天还没过完，消耗只算到${h?.updated ? ' ' + new Date(h.updated).toTimeString().slice(0, 5) : '上次更新'}。</div>` : ''}
     ${T.pending ? `<div class="note bad">有 ${T.pending} 样食物还没有营养数据，没算进上面的数字。补全后会自动加上。</div>` : ''}
@@ -708,7 +733,7 @@ function hkApply(txt, date = dstr()) { // 返回读到了哪些，给提示用
   const x = hkParse(txt), got = [];
   if (x.active != null || x.basal != null) {
     const old = S.health[date] || {};
-    S.health[date] = { date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(date)] = true;
+    S.health[date] = { ...old, date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(date)] = true;
     if (x.active != null) got.push(`活动 ${fmt0(x.active)}`); if (x.basal != null) got.push(`静息 ${fmt0(x.basal)}`);
   }
   if (typeof bodyFromShortcut === 'function' && (x.weight != null || x.bodyFat != null)) { bodyFromShortcut(date, x); if (x.weight != null) got.push(`体重 ${trim(r2(x.weight))}${x.weightUnit ? ' ' + x.weightUnit : ''}`); if (x.bodyFat != null) got.push(`体脂率 ${trim(r2(x.bodyFat <= 1 ? x.bodyFat * 100 : x.bodyFat))}%`); }
@@ -799,14 +824,15 @@ function viewTrend() {
     ${row('平均每天脂肪', logged.length ? `<b>${g1(avg(logged.map(x => x.fat)))}</b> g` : '–')}
     ${row('平均每天碳水', logged.length ? `<b>${g1(avg(logged.map(x => x.carb)))}</b> g` : '–')}
     ${row('平均每天蛋白质', logged.length ? `<b>${g1(avg(logged.map(x => x.protein)))}</b> g` : '–')}
+    ${(t => row('累计消耗', t.nBurn ? `<b>${kc(t.burn)}</b> 千卡` : '–'))(burnTotals(days[0].d))}
     ${row('平均每天赤字', both.length ? `<b>${kc(avg(both.map(x => x.gap)))}</b> 千卡` : '–')}
     ${row('累计赤字', both.length ? `<b>${kc(both.reduce((s, x) => s + x.gap, 0))}</b> 千卡` : '–')}
     <div class="sub" style="padding:6px 0">赤字只统计摄入和消耗都有数据、并且已经过完的 ${both.length} 天。</div>
   </section>
   <section class="meal"><div class="meal-h"><span class="t">逐日</span></div>
     <table class="t wide"><thead><tr><th>日期</th><th>摄入</th><th>脂肪</th><th>碳水</th><th>蛋白质</th><th>消耗</th><th>赤字</th></tr></thead><tbody>
-    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.has ? g1(x.carb) : '–'}</td><td>${x.has ? g1(x.protein) : '–'}</td><td>${x.burn != null ? kc(x.burn) : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
-    <div class="sub" style="padding:6px 0">摄入、消耗、赤字的单位是千卡，脂肪、碳水、蛋白质是克。</div>
+    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.has ? g1(x.carb) : '–'}</td><td>${x.has ? g1(x.protein) : '–'}</td><td>${x.burn != null ? kc(x.burn) + (burnInfo(x.d)?.part ? '*' : '') : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
+    <div class="sub" style="padding:6px 0"><span>摄入、消耗、赤字的单位是千卡，脂肪、碳水、蛋白质是克。</span>${days.some(x => x.burn != null && burnInfo(x.d)?.part) ? '<span>带 * 的消耗是 Apple 健康同步来的数，没确认是全天的。</span>' : ''}</div>
   </section>`;
 }
 
@@ -1017,7 +1043,7 @@ const ACT = {
     const got = hkApply(t); if (!got.length) return toast('剪贴板里没有快捷指令带回的数字');
     closeSheet(); render(); toast('从苹果健康读到：' + got.join('，'));
   },
-  saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
+  saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { ...(S.health[ui.date] || {}), date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
   selDay(el) { ui.sel = el.dataset.d; render(); },
   range(el) { ui.range = +el.dataset.n; render(); },
   trendK(el) { ui.tk = el.dataset.k; render(); },
