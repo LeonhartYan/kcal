@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '21'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '21.1'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -1100,6 +1100,9 @@ document.addEventListener('change', async e => {
 });
 $('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = normCode($('#scanCode').value); if (c.length < 8) return scanMsg('条码至少 8 位数字'); if (!gtinOk(c)) return scanMsg('这串数字的校验位不对，可能输错了一位，再看一眼'); scanClose(); scanDone(c); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
+
+// Keep the existing Body tab compatible with the energy refactor.
+const burnOf = d => energyOf(d).burn;
 
 /* ---------- 启动 ---------- */
 document.addEventListener('DOMContentLoaded', hkCallback); // 等 body.js 也加载完，体重才有地方放
