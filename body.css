@@ -8,8 +8,8 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 .cy-top b{font-weight:700;font-size:13px}
 
 /* 人体图 + 读数 */
-.cy-scan{display:grid;grid-template-columns:minmax(0,64fr) minmax(0,36fr);align-items:end;gap:12px;padding:12px 0 10px}
-.cy-fig{--fig-paper:var(--bg);color:var(--ink);aspect-ratio:400/412}
+.cy-scan{padding:12px 0 10px} /* 人像水平居中，四个读数排成两行两列放在下面 */
+.cy-fig{--fig-paper:var(--bg);color:var(--ink);aspect-ratio:400/412;width:min(100%,340px);margin:0 auto 14px}
 .cy-fig svg{width:100%;height:100%;display:block}
 /* 人体图的动效：外圈刻度慢转；方框两侧的短线自下而上流动，一条淡线跟着上移，模拟扫描 */
 .fig-ring{transform-box:view-box;transform-origin:200px 168px;animation:figring 80s linear infinite}
@@ -19,9 +19,9 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 @keyframes figscan{from{stroke-dashoffset:26}to{stroke-dashoffset:-294}}
 @keyframes figbeam{0%{transform:translateY(0);opacity:0}8%{opacity:.3}92%{opacity:.3}100%{transform:translateY(-320px);opacity:0}}
 @media (prefers-reduced-motion: reduce){.fig-ring,.fig-scan,.fig-beam{animation:none}.fig-scan,.fig-beam{display:none}}
-.cy-col{display:flex;flex-direction:column}
+.cy-col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:18px}
 .ro{cursor:pointer;padding:7px 0 8px;border-top:1px solid var(--line)}
-.ro:first-child{border-top:0;padding-top:0}
+.ro:nth-child(-n+2){border-top:0;padding-top:0}
 .ro .l{font-size:12px;color:var(--ink2);display:block}
 .ro .v{font-family:var(--din);font-size:34px;line-height:1;font-weight:700}
 .ro .v.long{font-size:29px}
@@ -81,6 +81,7 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 .cap-bar span{display:block;min-width:4px}
 .cap-bar .lean,.cap-k i.lean{background:var(--c)}
 .cap-bar .fat,.cap-k i.fat{background:var(--f)}
+.cap-bar .bone,.cap-k i.bone{background:var(--ink2)}
 .cap-k{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px;margin-bottom:10px}
 .cap-k i{display:inline-block;width:10px;height:10px;margin-right:6px}
 .cap-k b{font-family:var(--din);font-size:21px}
@@ -114,7 +115,8 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
 .cmp2 img{width:100%;height:100%;object-fit:cover;display:block}
 .cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 8px}
 .cmp-sel .inp{min-height:42px;font-size:15px;padding:6px 8px}
-.cmp-diff{display:grid;grid-template-columns:1fr 1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);margin-top:8px}
+.cmp-diff.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.cmp-diff{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-top:8px}
 .cmp-diff div{background:var(--paper);padding:8px;text-align:center}
 .cmp-diff b{display:block;font-family:var(--din);font-size:22px;line-height:1.1}
 .cmp-diff span{font-size:12px;color:var(--ink2)}
@@ -126,9 +128,12 @@ body.cy-on #top h1{font-family:var(--serif);font-size:22px;font-weight:700}
   .cy-a{position:sticky;top:20px}
   .cy-mani{font-size:32px}
   .cy-b > *{break-inside:avoid}
+  .cy-fig{width:min(100%,300px)} /* 桌面上左栏要放得进一屏：人像小一点，四个读数排成一行 */
+  .cy-col{grid-template-columns:repeat(4,minmax(0,1fr));column-gap:14px}
+  .ro{border-top:0;padding-top:0}
 }
 @media (min-width: 1400px){.cy{grid-template-columns:360px minmax(0,1fr)}.cy-b{column-count:2;column-gap:20px}}
-@media (min-width: 900px) and (max-height: 760px){.cy-a{position:static}}
+@media (min-width: 900px) and (max-height: 900px){.cy-a{position:static}} /* 左栏比一屏高时不固定，免得下半截看不到 */
 
 /* 读数用最粗的一档数字 */
 .ro .v,.g-pct,.var .v,.cy-grid .v,.cmp-diff b,.cap-k b{font-weight:900;letter-spacing:-.4px}
