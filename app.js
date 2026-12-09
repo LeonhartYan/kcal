@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '20'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '21'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -88,7 +88,7 @@ function energyOf(d) {
   return { active, basal, burn, wholeDay };
 }
 function energyGap(d, items, totals, energy = energyOf(d)) {
-  return energy.wholeDay && items.length && !totals.pending && getLog(d).complete !== false ? energy.burn - totals.kcal : null;
+  return energy.wholeDay && items.length > totals.pending ? energy.burn - totals.kcal : null;
 }
 function autoMeal() { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack'; }
 function recentFoods(limit = 12) {
@@ -811,7 +811,7 @@ function viewTrend() {
     ${row('平均每天蛋白质', logged.length ? `<b>${g1(avg(logged.map(x => x.protein)))}</b> g` : '–')}
     ${row('平均每天赤字', both.length ? `<b>${kc(avg(both.map(x => x.gap)))}</b> 千卡` : '–')}
     ${row('累计赤字', both.length ? `<b>${kc(both.reduce((s, x) => s + x.gap, 0))}</b> 千卡` : '–')}
-    <div class="sub" style="padding:6px 0">只统计已结束、且饮食和全天消耗都有记录的 ${both.length} 天。赤字为估算。</div>
+    <div class="sub" style="padding:6px 0">按 ${both.length} 天的全天消耗减已记摄入。未记入或未补齐的食物不计。</div>
   </section>
   <section class="meal"><div class="meal-h"><span class="t">逐日</span></div>
     <table class="t wide"><thead><tr><th>日期</th><th>摄入</th><th>脂肪</th><th>碳水</th><th>蛋白质</th><th>消耗</th><th>估算赤字</th></tr></thead><tbody>

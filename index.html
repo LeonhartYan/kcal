@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="千卡账本">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<script>window.KCAL_V="20";
+<script>window.KCAL_V="21";
 /* 脚本出错或者有文件没加载出来时，在页面上说出来，不然手机上看起来就是“点了没反应” */
 window.addEventListener("error",function(e){var el=e.target,m=el&&(el.tagName==="SCRIPT"||el.tagName==="LINK")?"有文件没加载出来："+String(el.src||el.href).split("/").pop()+"。到“更多”最下面点“检查更新”":e.message?"出错了："+e.message+(e.filename?"（"+e.filename.split("/").pop().split("?")[0]+":"+e.lineno+"）":""):"";if(!m)return;var t=document.getElementById("toast");if(t){t.textContent=m;t.hidden=false}},true);
 window.addEventListener("unhandledrejection",function(e){var t=document.getElementById("toast");if(t){t.textContent="出错了："+((e.reason&&e.reason.message)||e.reason||"");t.hidden=false}});
@@ -339,7 +339,7 @@ body{background:transparent}
 }
 
 </style>
-<link rel="stylesheet" href="body.css?v=20">
+<link rel="stylesheet" href="body.css?v=21">
 </head>
 <body>
 <header id="top"></header>
@@ -370,10 +370,10 @@ body{background:transparent}
 </section>
 
 <div id="toast" hidden role="status"></div>
-<script src="i18n.js?v=20"></script>
-<script src="app.js?v=20"></script>
-<script src="body.js?v=20"></script>
-<script src="tag.js?v=20"></script>
-<script src="fx.js?v=20"></script>
+<script src="i18n.js?v=21"></script>
+<script src="app.js?v=21"></script>
+<script src="body.js?v=21"></script>
+<script src="tag.js?v=21"></script>
+<script src="fx.js?v=21"></script>
 </body>
 </html>
