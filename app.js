@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '19'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '20'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -79,7 +79,17 @@ function sum(items) {
 }
 const dayItems = d => MEALS.flatMap(([m]) => live(getLog(d).meals[m]));
 const dayTotals = d => sum(dayItems(d));
-const burnOf = d => { const h = S.health[d]; if (!h) return null; const a = num(h.active), b = num(h.basal); return a == null && b == null ? null : (a || 0) + (b || 0); };
+function energyOf(d) {
+  const h = S.health[d] || {}, primary = [num(h.active), num(h.basal)], fromObserved = primary.every(v => v == null);
+  const [active, basal] = fromObserved ? [num(h.observed?.active), num(h.observed?.basal)] : primary;
+  const burn = active == null && basal == null ? null : (active ?? 0) + (basal ?? 0);
+  const wholeDay = d < dstr() && active != null && basal != null &&
+    (h.energyWindow === 'day' || (h.energyWindow == null && !fromObserved && h.complete !== false));
+  return { active, basal, burn, wholeDay };
+}
+function energyGap(d, items, totals, energy = energyOf(d)) {
+  return energy.wholeDay && items.length && !totals.pending && getLog(d).complete !== false ? energy.burn - totals.kcal : null;
+}
 function autoMeal() { const h = new Date().getHours() + new Date().getMinutes() / 60; return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snack'; }
 function recentFoods(limit = 12) {
   const seen = new Map(); let d = dstr();
@@ -456,10 +466,10 @@ function noticeHtml() {
   return `<div class="note" style="margin:0 0 12px"><b>目标被改过</b>　${esc(n.by)} 于 ${new Date(n.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新了每日目标或长期目标。${n.note ? '理由：' + esc(n.note) : '没有写理由。'}<div class="chips"><button class="chip" data-act="noticeOk">知道了</button><button class="chip" data-act="tab" data-tab="settings">去看每日目标</button></div></div>`;
 }
 function viewToday() {
-  const d = ui.date, T = dayTotals(d), tg = targetsNow(d), burn = burnOf(d), h = S.health[d], isToday = d === dstr();
+  const d = ui.date, itemsToday = dayItems(d), T = sum(itemsToday), tg = targetsNow(d), energy = energyOf(d), { active, basal, burn, wholeDay } = energy;
   const pct = tg.kcal ? Math.min(100, T.kcal / tg.kcal * 100) : 0, over = tg.kcal && T.kcal > tg.kcal;
   const macro = (k, cls) => `<div class="macro"><span class="k"><i class="sw ${cls}"></i>${NNAME[k]}</span>${tg[k] ? `<div class="track ${cls}"><span style="width:${Math.min(100, T[k] / tg[k] * 100).toFixed(1)}%"></span></div>` : '<span></span>'}<span class="v"><b>${g1(T[k])}</b>${tg[k] ? ' / ' + g1(tg[k]) : ''} g</span></div>`;
-  const gap = burn == null ? null : burn - T.kcal;
+  const gap = energyGap(d, itemsToday, T, energy);
   let html = `${noticeHtml()}<section class="label">
     <h2>已摄入</h2><div class="bar8"></div>
     <div class="big"><span class="n">${kc(T.kcal)}</span><span class="u">千卡</span></div>
@@ -470,9 +480,9 @@ function viewToday() {
     ${macro('fat', 'f')}${macro('carb', 'c')}${macro('protein', 'p')}
     <div class="row"><span class="sub">其中 饱和脂肪 ${g1(T.satFat)} g　糖 ${g1(T.sugar)} g　纤维 ${g1(T.fiber)} g　钠 ${kc(T.sodium)} mg</span></div>
     <div class="bar4"></div>
-    <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${h ? `活动 ${kc(num(h.active))} + 静息 ${kc(num(h.basal))}` : '来自 Apple 健康'}</span></span><span class="v">${burn == null ? '<span class="go">还没有数据，点这里</span>' : `<b>${kc(burn)}</b> 千卡`}</span></button>
-    ${gap == null ? '' : `<div class="row"><b>${gap >= 0 ? '赤字' : '盈余'}</b><span class="v"><b style="font-size:22px">${kc(Math.abs(gap))}</b> 千卡</span></div>`}
-    ${gap != null && isToday ? `<div class="sub">今天还没过完，消耗只算到${h?.updated ? ' ' + new Date(h.updated).toTimeString().slice(0, 5) : '上次更新'}。</div>` : ''}
+    <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${burn != null ? `活动 ${kc(active)} + 静息 ${kc(basal)}` : '来自 Apple 健康'}</span></span><span class="v">${burn == null ? '<span class="go">还没有数据，点这里</span>' : `<b>${kc(burn)}</b> 千卡`}</span></button>
+    ${gap == null ? '' : `<div class="row"><b>${gap >= 0 ? '估算赤字' : '估算盈余'}</b><span class="v"><b style="font-size:22px">${kc(Math.abs(gap))}</b> 千卡</span></div>`}
+    ${burn != null && !wholeDay ? `<div class="sub">仅显示已记录消耗，不计全天赤字。</div>` : ''}
     ${T.pending ? `<div class="note bad">有 ${T.pending} 样食物还没有营养数据，没算进上面的数字。补全后会自动加上。</div>` : ''}
   </section>`;
   for (const [m, name] of MEALS) {
@@ -759,7 +769,7 @@ function sheetHealthSetup() {
 const TK = [['kcal', '热量', '千卡'], ['fat', '脂肪', 'g'], ['carb', '碳水', 'g'], ['protein', '蛋白质', 'g']]; // 趋势图可以看的四样
 function viewTrend() {
   const N = ui.range, today = dstr(), K = ui.tk || 'kcal', [, KN, KU] = TK.find(q => q[0] === K), isK = K === 'kcal', tgAll = targetsNow(today), tg = tgAll[K];
-  const days = Array.from({ length: N }, (_, i) => { const d = addDays(today, i - N + 1), items = dayItems(d), t = sum(items), b = burnOf(d); return { d, has: items.length > 0, kcal: t.kcal, fat: t.fat, carb: t.carb, protein: t.protein, pending: t.pending, burn: b, gap: items.length && b != null ? b - t.kcal : null }; });
+  const days = Array.from({ length: N }, (_, i) => { const d = addDays(today, i - N + 1), items = dayItems(d), t = sum(items), e = energyOf(d); return { ...t, d, has: items.length > 0, burn: e.burn, partial: e.burn != null && !e.wholeDay, gap: energyGap(d, items, t, e) }; });
   const sel = days.find(x => x.d === ui.sel) || days[N - 1];
   const logged = days.filter(x => x.has), both = days.filter(x => x.gap != null && x.d !== today);
   const avg = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null, fmt = isK ? kc : g1;
@@ -791,8 +801,8 @@ function viewTrend() {
     <div class="row"><b>${dlabel(sel.d)}</b><span class="v sub">点柱子换一天</span></div>
     ${row('摄入', sel.has ? `<b>${kc(sel.kcal)}</b> 千卡${sel.pending ? `（${sel.pending} 样待补全）` : ''}` : '没有记录')}
     ${sel.has ? row('脂肪', `<b>${g1(sel.fat)}</b> g${vs('fat')}`) + row('碳水', `<b>${g1(sel.carb)}</b> g${vs('carb')}`) + row('蛋白质', `<b>${g1(sel.protein)}</b> g${vs('protein')}`) : ''}
-    ${row('消耗', sel.burn != null ? `<b>${kc(sel.burn)}</b> 千卡` : '没有数据')}
-    ${row(sel.gap != null && sel.gap < 0 ? '盈余' : '赤字', sel.gap != null ? `<b>${kc(Math.abs(sel.gap))}</b> 千卡` : '–')}
+    ${row('消耗', sel.burn != null ? `<b>${kc(sel.burn)}</b> 千卡${sel.partial ? '（部分）' : ''}` : '没有数据')}
+    ${row(sel.gap != null && sel.gap < 0 ? '估算盈余' : '估算赤字', sel.gap != null ? `<b>${kc(Math.abs(sel.gap))}</b> 千卡` : '–')}
   </section>
   <section class="meal"><div class="meal-h"><span class="t">这 ${N} 天</span><span class="k sub">记了 ${logged.length} 天</span></div>
     ${row('平均每天摄入', logged.length ? `<b>${kc(avg(logged.map(x => x.kcal)))}</b> 千卡` : '–')}
@@ -801,12 +811,12 @@ function viewTrend() {
     ${row('平均每天蛋白质', logged.length ? `<b>${g1(avg(logged.map(x => x.protein)))}</b> g` : '–')}
     ${row('平均每天赤字', both.length ? `<b>${kc(avg(both.map(x => x.gap)))}</b> 千卡` : '–')}
     ${row('累计赤字', both.length ? `<b>${kc(both.reduce((s, x) => s + x.gap, 0))}</b> 千卡` : '–')}
-    <div class="sub" style="padding:6px 0">赤字只统计摄入和消耗都有数据、并且已经过完的 ${both.length} 天。</div>
+    <div class="sub" style="padding:6px 0">只统计已结束、且饮食和全天消耗都有记录的 ${both.length} 天。赤字为估算。</div>
   </section>
   <section class="meal"><div class="meal-h"><span class="t">逐日</span></div>
-    <table class="t wide"><thead><tr><th>日期</th><th>摄入</th><th>脂肪</th><th>碳水</th><th>蛋白质</th><th>消耗</th><th>赤字</th></tr></thead><tbody>
-    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.has ? g1(x.carb) : '–'}</td><td>${x.has ? g1(x.protein) : '–'}</td><td>${x.burn != null ? kc(x.burn) : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
-    <div class="sub" style="padding:6px 0">摄入、消耗、赤字的单位是千卡，脂肪、碳水、蛋白质是克。</div>
+    <table class="t wide"><thead><tr><th>日期</th><th>摄入</th><th>脂肪</th><th>碳水</th><th>蛋白质</th><th>消耗</th><th>估算赤字</th></tr></thead><tbody>
+    ${days.slice().reverse().map(x => `<tr><td>${x.d.slice(5)}</td><td>${x.has ? kc(x.kcal) : '–'}</td><td>${x.has ? g1(x.fat) : '–'}</td><td>${x.has ? g1(x.carb) : '–'}</td><td>${x.has ? g1(x.protein) : '–'}</td><td>${x.burn != null ? kc(x.burn) + (x.partial ? '*' : '') : '–'}</td><td>${x.gap != null ? kc(x.gap) : '–'}</td></tr>`).join('')}</tbody></table>
+    <div class="sub" style="padding:6px 0">摄入、消耗、赤字的单位是千卡，脂肪、碳水、蛋白质是克。 * 表示仅有部分消耗，不计赤字。</div>
   </section>`;
 }
 
