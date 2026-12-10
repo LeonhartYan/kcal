@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '22'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '23'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -507,7 +507,7 @@ function viewToday() {
   }
   return html;
 }
-function amtText(it) { return it.sprays ? `喷 ${it.sprays} 下 = ${g1(it.amount)} g` : `${trim(it.amount)} ${it.unit}`; }
+function amtText(it) { return it.sprays ? `喷 ${it.sprays} 下 = ${g1(it.amount)} g` : `${it.foodId === POPCORNERS_ID && it.reportedUnit === '片' && Number.isFinite(it.reportedAmount) ? `${trim(it.reportedAmount)} 片（约 ${trim(it.amount)} g）` : `${trim(it.amount)} ${it.unit}`}`; }
 function itemRow(it, m) {
   return `<button class="item" data-act="editItem" data-meal="${m}" data-id="${it.id}"><span><span class="nm">${it.pending ? '<span class="tag wait">待补全</span>' : ''}${it.group ? `<span class="tag">${esc(it.group)}</span>` : ''}${esc(it.name || '未命名')}</span><span class="sub">${amtText(it)}${it.brand ? '　' + esc(it.brand) : ''}</span></span>
     <span class="r">${it.n ? `<b>${kc(it.n.kcal)}</b> 千卡<br><span class="sub">脂肪 ${g1(it.n.fat)} g</span>` : '<span class="sub">等数据</span>'}</span></button>`;
@@ -554,7 +554,14 @@ const AMT_U = { // [单位, 合多少克或毫升, 显示几位小数]
   g: [['g', 1, 1], ['oz', 28.349523125, 2], ['lb', 453.59237, 3], ['kg', 1000, 3]],
   ml: [['ml', 1, 1], ['fl oz', 29.5735295625, 2], ['L', 1000, 3]],
 };
-const amtUnits = f => AMT_U[f.unit] || null;
+// US Sea Salt label: about 21 crisps per 28 g. Legacy count rows have a different ID.
+const POPCORNERS_ID = 'custom:popcorners-sea-salt-grams';
+const amtUnits = f => f.id === POPCORNERS_ID && f.unit === 'g'
+  ? [AMT_U.g[0], ['片', 28 / 21, 2], ...AMT_U.g.slice(1)] : AMT_U[f.unit] || null;
+function portionCount(a) {
+  return a.food.id === POPCORNERS_ID && a.u === '片'
+    ? { reportedAmount: r2(a.amount / amtUOf(a.food, '片')[1]), reportedUnit: '片' } : {};
+}
 const amtUOf = (f, u) => (amtUnits(f) || []).find(q => q[0] === u) || null;
 const amtMemo = (() => { try { return JSON.parse(localStorage.getItem('kcal.amtU') || '{}') || {}; } catch { return {}; } })();
 function amtRemember(id, u) {
@@ -568,7 +575,8 @@ function amtParse(s) { // “0.5”“.5”“1,5”（逗号当小数点）“1
   return num(s);
 }
 function sheetAmount(food, o = {}) {
-  ui.amt = { food, u: amtUOf(food, amtMemo[food.id]) ? amtMemo[food.id] : food.unit, meal: o.meal || ui.addMeal || autoMeal(), item: o.item || null, isNew: !S.foods[food.id], banner: o.banner || '', amount: o.item ? o.item.amount : (lastAmount(food.id) ?? food.serving?.size ?? (food.unit === '份' ? 1 : 100)) };
+  const preferred = o.item?.reportedUnit || amtMemo[food.id];
+  ui.amt = { food, u: amtUOf(food, preferred) ? preferred : food.unit, meal: o.meal || ui.addMeal || autoMeal(), item: o.item || null, isNew: !S.foods[food.id], banner: o.banner || '', amount: o.item ? o.item.amount : (lastAmount(food.id) ?? food.serving?.size ?? (food.unit === '份' ? 1 : 100)) };
   renderAmount();
 }
 function renderAmount() {
@@ -991,8 +999,8 @@ const ACT = {
     if (a.item) {
       const l = ensureLog(ui.date); let it;
       for (const [m] of MEALS) { const i = l.meals[m].findIndex(x => x.id === a.item.id); if (i >= 0) { it = l.meals[m][i]; if (m !== a.meal) { l.meals[m].splice(i, 1); l.meals[a.meal].push(it); } break; } }
-      if (it) { if (it.sprays && S.settings.sprayG) it.sprays = Math.round(a.amount / S.settings.sprayG); it.amount = r2(a.amount); it.n = calcN(S.foods[it.foodId] || a.food, a.amount) || (it.pending ? null : it.n); it.t = nowISO(); touchLog(ui.date); toast('改好了'); }
-    } else { addItem(ui.date, a.meal, a.food, a.amount); ui.tab = 'today'; toast(`记到${MNAME[a.meal]}了`); }
+      if (it) { if (it.sprays && S.settings.sprayG) it.sprays = Math.round(a.amount / S.settings.sprayG); it.amount = r2(a.amount); if (a.food.id === POPCORNERS_ID) { delete it.reportedAmount; delete it.reportedUnit; Object.assign(it, portionCount(a)); } it.n = calcN(S.foods[it.foodId] || a.food, a.amount) || (it.pending ? null : it.n); it.t = nowISO(); touchLog(ui.date); toast('改好了'); }
+    } else { addItem(ui.date, a.meal, a.food, a.amount, portionCount(a)); ui.tab = 'today'; toast(`记到${MNAME[a.meal]}了`); }
     closeSheet(); render();
   },
   editItem(el) { const it = getLog(ui.date).meals[el.dataset.meal].find(x => x.id === el.dataset.id); if (!it) return; const f = S.foods[it.foodId] || { id: it.foodId, name: it.name, brand: it.brand, unit: it.unit, base: it.amount, n: it.n, source: '', verified: true }; sheetAmount(f, { meal: el.dataset.meal, item: it }); },
