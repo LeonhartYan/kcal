@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '23'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '24'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -492,7 +492,8 @@ function viewToday() {
       : `<button class="tapline" data-act="tab" data-tab="settings"><span>还没设每日目标</span><span class="go">去设置</span></button>`}
     <div class="bar4"></div>
     ${macro('fat', 'f')}${macro('carb', 'c')}${macro('protein', 'p')}
-    <div class="row"><span class="sub">其中 饱和脂肪 ${g1(T.satFat)} g　糖 ${g1(T.sugar)} g　纤维 ${g1(T.fiber)} g　钠 ${kc(T.sodium)} mg</span></div>
+    <div class="macro"><span class="k"><i class="sw na"></i>${NNAME.sodium}</span><span></span><span class="v"><b>${kc(T.sodium)}</b> mg</span></div>
+    <div class="row"><span class="sub">其中 饱和脂肪 ${g1(T.satFat)} g　糖 ${g1(T.sugar)} g　纤维 ${g1(T.fiber)} g</span></div>
     <div class="bar4"></div>
     <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${burn != null ? `活动 ${kc(active)} + 静息 ${kc(basal)}` : '来自 Apple 健康'}</span></span><span class="v">${burn == null ? '<span class="go">还没有数据，点这里</span>' : `<b>${kc(burn)}</b> 千卡`}</span></button>
     ${gap == null ? '' : `<div class="row"><b>${gap >= 0 ? '估算赤字' : '估算盈余'}</b><span class="v"><b style="font-size:22px">${kc(Math.abs(gap))}</b> 千卡</span></div>`}

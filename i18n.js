@@ -20,7 +20,7 @@ const I18N = (() => {
     [/^版本 (\S+)（页面是 (\S+)，没对上）$/, 'Version $1 (page is $2, mismatch)'], [/^版本 (\S+)$/, 'Version $1'], [/^正在识别… (\d+)%$/, 'Recognizing… $1%'], [/^正在准备识别数据… (\d+)%$/, 'Preparing recognition data… $1%'], [/^认出 (\d+) 行(?:，去掉 (\d+) 行杂字)?。认错的字直接在上面改。$/, (_, a, b) => `Read ${a} lines${b ? ', removed ' + b + ' junk lines' : ''}. Fix any misread text above.`], [/^去掉了 (\d+) 行杂字。$/, 'Removed $1 junk lines.'], [/^识别失败：(.*)。可以改用系统自带的“扫描文本”。$/, 'Recognition failed: $1. You can use the system Scan Text instead.'], [/^从苹果健康读到：(.*)$/, (_, s) => 'Read from Apple Health: ' + s.replace('活动', 'active').replace('静息', 'resting').replace('体重', 'weight').replace('体脂率', 'body fat').replace(/，/g, ', ')], [/^快捷指令出错：(.*)$/, 'Shortcut error: $1'], [/^第一次运行，系统会问是否允许读取健康数据，选允许。.*$/, 'On the first run iOS asks whether to allow reading Health data; choose Allow.'], [/^同步失败：(.*)$/, 'Sync failed: $1'], [/^出错了：(.*)$/, 'Something went wrong: $1'],
     [/(\d+)月(\d+)日/g, (_, m, d) => `${MON[m - 1]} ${d}`], [/周([一二三四五六日])/g, (_, w) => WD[w]],
     [/有 (\d+) 样食物还没有营养数据，没算进上面的数字。补全后会自动加上。/, '$1 item(s) have no nutrition data yet and are not counted above. They are added automatically once filled in.'],
-    [/其中 饱和脂肪 (.+?) g　糖 (.+?) g　纤维 (.+?) g　钠 (.+?) mg/, 'incl. sat. fat $1 g  sugar $2 g  fiber $3 g  sodium $4 mg'],
+    [/其中 饱和脂肪 (.+?) g　糖 (.+?) g　纤维 (.+?) g/, 'incl. sat. fat $1 g  sugar $2 g  fiber $3 g'],
     [/喷 ([\d.]+) 下 = /g, '$1 sprays = '], [/每下 ([\d.]+) g/, '$1 g per spray'],
     [/照抄昨天的(.+?)（(\d+) 样，(.+?) 千卡）/, "Copy yesterday's $1 ($2 items, $3 kcal)"],
     [/把(.+?)里现在的 (\d+) 样食材（含油）存成一道菜。/, 'Save the $2 items now in $1 (oil included) as one dish.'],
