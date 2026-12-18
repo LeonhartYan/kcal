@@ -61,6 +61,7 @@ const I18N = (() => {
   const EN = {
     '今天': 'Today', '趋势': 'Trends', '扫码': 'Scan', '身体': 'Body', '更多': 'More', '食物库': 'Food library', '千卡账本': 'Kcal Ledger',
     '只存在本机': 'On this device only', '同步中': 'Syncing', '同步失败': 'Sync failed', '待同步': 'Pending sync', '已同步': 'Synced',
+    '每日上限': 'Daily limit', '已达上限': 'Limit reached', '已超上限': 'Over limit',
     '已摄入': 'Eaten', '千卡': 'kcal', '目标': 'Target', '还剩': 'Left', '超出': 'Over', '还没设每日目标': 'No daily target set', '去设置': 'Set up',
     '脂肪': 'Fat', '碳水': 'Carbs', '蛋白质': 'Protein', '饱和脂肪': 'Sat. fat', '糖': 'Sugar', '膳食纤维': 'Fiber', '纤维': 'Fiber', '钠': 'Sodium', '热量': 'Energy', '其中': 'incl.',
     '消耗': 'Burn', '活动': 'Active', '静息': 'Resting', '赤字': 'Deficit', '盈余': 'Surplus', '来自 Apple 健康': 'from Apple Health', '还没有数据，点这里': 'No data yet. Tap here',
