@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '24'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '25'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -479,6 +479,19 @@ function noticeHtml() {
   const n = S.notice; if (!n) return '';
   return `<div class="note" style="margin:0 0 12px"><b>目标被改过</b>　${esc(n.by)} 于 ${new Date(n.at).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 更新了每日目标或长期目标。${n.note ? '理由：' + esc(n.note) : '没有写理由。'}<div class="chips"><button class="chip" data-act="noticeOk">知道了</button><button class="chip" data-act="tab" data-tab="settings">去看每日目标</button></div></div>`;
 }
+const SODIUM_LIMIT_MG = 2300; // USDA/HHS 2025–2030, ages 14+: https://cdn.realfood.gov/DGA.pdf#page=6
+function sodiumRow(mg) {
+  const limit = SODIUM_LIMIT_MG, reached = mg >= limit;
+  const percent = Math.max(0, Math.min(100, mg / limit * 100));
+  const amount = mg !== limit && Math.round(mg) === limit ? mg.toLocaleString('en-US') : kc(mg);
+  const status = mg > limit ? '已超上限' : reached ? '已达上限' : '每日上限';
+  return `<div class="macro">
+      <span class="k"><i class="sw na"></i>${NNAME.sodium}</span>
+      <div class="track${reached ? ' over' : ''}"><span style="width:${percent}%"></span></div>
+      <span class="v"><b>${amount}</b> mg</span>
+      <span class="sub na-limit${reached ? ' warn' : ''}">${status} · ${kc(limit)} mg</span>
+    </div>`;
+}
 function viewToday() {
   const d = ui.date, itemsToday = dayItems(d), T = sum(itemsToday), tg = targetsNow(d), energy = energyOf(d), { active, basal, burn, wholeDay } = energy;
   const pct = tg.kcal ? Math.min(100, T.kcal / tg.kcal * 100) : 0, over = tg.kcal && T.kcal > tg.kcal;
@@ -492,7 +505,7 @@ function viewToday() {
       : `<button class="tapline" data-act="tab" data-tab="settings"><span>还没设每日目标</span><span class="go">去设置</span></button>`}
     <div class="bar4"></div>
     ${macro('fat', 'f')}${macro('carb', 'c')}${macro('protein', 'p')}
-    <div class="macro"><span class="k"><i class="sw na"></i>${NNAME.sodium}</span><span></span><span class="v"><b>${kc(T.sodium)}</b> mg</span></div>
+    ${sodiumRow(T.sodium)}
     <div class="row"><span class="sub">其中 饱和脂肪 ${g1(T.satFat)} g　糖 ${g1(T.sugar)} g　纤维 ${g1(T.fiber)} g</span></div>
     <div class="bar4"></div>
     <button class="tapline" data-act="health"><span><b>消耗</b> <span class="sub">${burn != null ? `活动 ${kc(active)} + 静息 ${kc(basal)}` : '来自 Apple 健康'}</span></span><span class="v">${burn == null ? '<span class="go">还没有数据，点这里</span>' : `<b>${kc(burn)}</b> 千卡`}</span></button>
