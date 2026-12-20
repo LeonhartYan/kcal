@@ -1,7 +1,7 @@
 'use strict';
 /* 千卡账本 —— 单文件逻辑，无构建步骤。数据格式见数据仓库里的 AGENTS.md。 */
 
-const APP_V = '25'; // 发新版时和 index.html、sw.js 里的版本号一起加一
+const APP_V = '26'; // 发新版时和 index.html、sw.js 里的版本号一起加一
 
 /* ---------- 小工具 ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -87,7 +87,7 @@ function energyOf(d) {
     (h.energyWindow === 'day' || (h.energyWindow == null && !fromObserved && h.complete !== false));
   return { active, basal, burn, wholeDay };
 }
-const isDay = d => /^\d{4}-\d\d-\d\d$/.test(d);
+const isDay = d => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d) && addDays(d, 0) === d;
 /* 累计：已经过完、有全天消耗（wholeDay）的日子，消耗加在一起；其中能算估算赤字的日子，赤字加在一起。
    只有部分消耗的日子（查询窗口不是整天、或者不知道）单独记个数和总数，不算进总消耗。 */
 function energyTotals(from = null, to = addDays(dstr(), -1)) {
@@ -277,7 +277,7 @@ async function ghPut(path, b64, sha, msg) {
   if (!j) throw new Error('找不到仓库，或令牌没有写权限');
   return j.content.sha;
 }
-const stamp = x => x.updated || x.t || '';
+const stamp = x => Date.parse(x.updated || x.t || '') || 0;
 function mergeById(a, b, prefer) {
   const m = new Map();
   for (const x of [...(a || []), ...(b || [])]) {
@@ -287,6 +287,20 @@ function mergeById(a, b, prefer) {
   return [...m.values()].sort((p, q) => String(p.id).localeCompare(String(q.id)));
 }
 const foodBetter = (x, o) => (!!x.n !== !!o.n) ? !!x.n : stamp(x) > stamp(o); // 有营养数据的一方优先，再比时间
+// 同一条记录可以换餐，按全天 ID 合并后再放回获胜版本所在的餐。
+function mergeMeals(local, remote) {
+  const byId = new Map(), meals = emptyMeals();
+  for (const source of [local, remote]) for (const [meal] of MEALS) {
+    for (const item of source[meal]) {
+      if (!item?.id) continue;
+      const old = byId.get(item.id)?.item;
+      if (!old || stamp(item) > stamp(old) || (stamp(item) === stamp(old) && item.del))
+        byId.set(item.id, { meal, item });
+    }
+  }
+  for (const { meal, item } of byId.values()) meals[meal].push(item);
+  return meals;
+}
 function serialize(path) {
   const out = o => JSON.stringify(o, null, 2) + '\n';
   if (path === P.foods) return out({ version: 1, foods: Object.values(S.foods).sort((a, b) => a.id.localeCompare(b.id)) });
@@ -324,9 +338,19 @@ function applyRemote(path, data) {
     } }
   else if (path.startsWith('log/')) {
     const d = path.slice(4, 14), r = normLog(data, d);
-    if (mine && S.logs[d]) { for (const [m] of MEALS) r.meals[m] = mergeById(S.logs[d].meals[m], r.meals[m]); r.updated = nowISO(); }
+    if (mine && S.logs[d]) { r.meals = mergeMeals(S.logs[d].meals, r.meals); r.updated = nowISO(); }
     delete r.totals; delete r.version; S.logs[d] = r;
-  } else if (path.startsWith('health/')) { const d = path.slice(7, 17); if (isDay(d) && path.length === 22 && (!mine || stamp(data) > stamp(S.health[d] || {}))) S.health[d] = data; } // 只认 health/YYYY-MM-DD.json，apple-health-latest.json 不是某一天
+  } else if (path.startsWith('health/')) {
+    const d = path.slice(7, 17);
+    if (!isDay(d) || path !== P.health(d)) return;
+    const local = S.health[d];
+    if (!mine || !local) { S.health[d] = data; return; }
+    const [latest, other] = stamp(data) > stamp(local) ? [data, local] : [local, data];
+    // 快捷指令可能只读取一个指标，缺项不应清空另一台设备的读数。手动清空仍生效。
+    S.health[d] = latest.source === 'shortcut'
+      ? { ...other, ...latest, active: latest.active ?? other.active, basal: latest.basal ?? other.basal }
+      : latest;
+  }
 }
 function backfill() { // AI 把营养数据补上之后，回填之前记下的“待补全”条目
   for (const [d, l] of Object.entries(S.logs)) {
@@ -339,24 +363,27 @@ function backfill() { // AI 把营养数据补上之后，回填之前记下的�
   if (S.pending.length !== before) S.dirty[P.pending] = true;
 }
 async function pool(items, n, fn) { let i = 0; await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length) await fn(items[i++]); })); }
-let syncing = false, again = false, syncTimer = null;
+let syncing = false, again = false, syncTimer = null, retries = 0;
 function scheduleSync() { if (!ghOn()) return; clearTimeout(syncTimer); syncTimer = setTimeout(sync, 2500); }
 async function pushOne(path) {
   if (path === P.pending) for (const x of S.pending) if (x.photoData && !x.photo) { // 标签照片单独存成文件，AI 可以直接看图
     const p = `pending/photos/${x.id}.jpg`; await ghPut(p, x.photoData.split(',')[1], S.shas[p], `app: 标签照片 ${x.name || x.barcode || x.id}`).then(sha => { S.shas[p] = sha; x.photo = p; delete x.photoData; }).catch(e => { if (!e.conflict) throw e; x.photo = p; delete x.photoData; });
   }
-  const text = serialize(path); if (text == null) { delete S.dirty[path]; return; }
+  let text = serialize(path); if (text == null) { delete S.dirty[path]; return; }
   try { S.shas[path] = await ghPut(path, b64e(text), S.shas[path]); }
   catch (e) {
     if (!e.conflict) throw e;
     const r = await ghGet(path); if (r) { applyRemote(path, r.data); S.shas[path] = r.sha; } else delete S.shas[path];
-    S.shas[path] = await ghPut(path, b64e(serialize(path)), S.shas[path]);
+    text = serialize(path);
+    S.shas[path] = await ghPut(path, b64e(text), S.shas[path]);
   }
-  delete S.dirty[path];
+  // PUT 等待期间可能又记了一餐，只确认实际上传的快照。
+  if (serialize(path) === text) delete S.dirty[path];
+  else again = true;
 }
 async function sync() {
   if (!ghOn()) return; if (syncing) { again = true; return; }
-  syncing = true; renderTop();
+  clearTimeout(syncTimer); syncing = true; renderTop();
   try {
     if (S.local.gh.private == null) { // 公开仓库不上传照片和截图
       const g = S.local.gh, r = await fetch(`https://api.github.com/repos/${encodeURIComponent(g.owner)}/${encodeURIComponent(g.repo)}`, { cache: 'no-store', headers: { Authorization: 'Bearer ' + g.token, Accept: 'application/vnd.github+json' } });
@@ -368,22 +395,39 @@ async function sync() {
     for (const f of root) if ([P.foods, P.pending, P.dishes, P.settings, P.body].includes(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
     for (const f of [...logs, ...health]) if (dated.test(f.name) && S.shas[f.path] !== f.sha) want.push(f.path);
     await pool(want, 6, async p => { const r = await ghGet(p); if (r) { applyRemote(p, r.data); S.shas[p] = r.sha; } });
+    const imported = [];
     for (const f of inbox.sort((a, b) => a.name.localeCompare(b.name))) { // 快捷指令投进来的健康数据
-      if (S.inboxSeen.includes(f.sha) || !/\.json$/.test(f.name)) continue;
+      if (!/\.json$/.test(f.name)) continue;
+      // v25 曾把无效输入也标为已读，不能据此删除旧文件。
+      if (S.inboxSeen.includes(f.sha)) continue;
+      const receipt = f.path + '@' + f.sha;
+      if (S.inboxSeen.includes(receipt)) { imported.push(f); continue; }
       let r = null; try { r = await ghGet(f.path); } catch (e) { if (!(e instanceof SyntaxError)) throw e; }
-      for (const x of (r ? (Array.isArray(r.data) ? r.data : r.data.days || [r.data]) : [])) {
-        const d = String(x.date || '').slice(0, 10);
-        if (!/^\d{4}-\d\d-\d\d$/.test(d)) continue;
-        if (num(x.active) != null || num(x.basal) != null) { S.health[d] = { ...(S.health[d] || {}), date: d, active: num(x.active), basal: num(x.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(d)] = true; }
+      if (!r || r.sha !== f.sha || !r.data) continue;
+      const rows = Array.isArray(r.data) ? r.data : r.data.days || [r.data];
+      if (!Array.isArray(rows) || !rows.length || !rows.every(x => isDay(String(x?.date || '').slice(0, 10)) &&
+          ['active', 'basal', 'weight', 'bodyFat', 'lean', 'bmi'].some(k => num(x[k]) != null))) continue;
+      for (const x of rows) {
+        const d = String(x.date).slice(0, 10);
+        applyEnergy(d, { active: num(x.active), basal: num(x.basal) });
         if (typeof bodyFromShortcut === 'function') bodyFromShortcut(d, x);
       }
-      S.inboxSeen = [...S.inboxSeen, f.sha].slice(-300);
-      ghReq('DELETE', f.path, { message: `app: 已读入 ${f.name}`, sha: f.sha }).catch(() => { });
+      imported.push(f);
+      S.inboxSeen = [...S.inboxSeen, receipt].slice(-300);
     }
     backfill();
     for (const p of Object.keys(S.dirty)) await pushOne(p);
-    S.lastSync = nowISO(); S.lastErr = null;
-  } catch (e) { S.lastErr = e.name === 'TypeError' ? '连不上 GitHub，稍后会再试' : e.message; }
+    // 所有目标都上传成功后才按原 SHA 清理收件箱；中断时保留源文件。
+    if (!Object.keys(S.dirty).length) for (const f of imported) {
+      await ghReq('DELETE', f.path, { message: `app: 已读入 ${f.name}`, sha: f.sha }).catch(() => {});
+    }
+    retries = 0; S.lastSync = nowISO(); S.lastErr = null;
+  } catch (e) {
+    S.lastErr = e.name === 'TypeError' ? '连不上 GitHub，稍后会再试' : e.message;
+    // Wi-Fi 已连接但暂时不能访问 GitHub 时，恢复不一定有 online 事件。
+    if (e.name === 'TypeError' && navigator.onLine !== false && retries < 3)
+      syncTimer = setTimeout(sync, 5000 * 2 ** retries++);
+  }
   finally { syncing = false; save(); softRender(); if (again) { again = false; scheduleSync(); } }
 }
 
@@ -728,10 +772,10 @@ const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.pla
 const isStandalone = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 const fmt0 = v => Math.round(v).toLocaleString('en-US');
 const hkBase = () => location.origin + location.pathname;
-function hkUrl() {
+function hkUrl(day = dstr()) {
   const n = encodeURIComponent(HK_NAME);
   if (isStandalone()) return `shortcuts://run-shortcut?name=${n}`;
-  const cb = s => encodeURIComponent(`${hkBase()}?hk=${s}`);
+  const cb = s => encodeURIComponent(`${hkBase()}?hk=${s}&day=${day}`);
   return `shortcuts://x-callback-url/run-shortcut?name=${n}&x-success=${cb('ok')}&x-cancel=${cb('cancel')}&x-error=${cb('error')}`;
 }
 function hkNum(s) { // “1,702.5”“1.702,5”“75,2 kg”“512 千卡” 都认
@@ -744,17 +788,30 @@ function hkParse(txt) { // 快捷指令交回来的文字：词典（JSON），�
   let o = null; try { o = JSON.parse(txt); } catch { }
   if (!o || typeof o !== 'object') { o = {}; for (const m of String(txt || '').matchAll(/([A-Za-z]+)["']?\s*[:=：]\s*["']?([^"'\n;}]+)/g)) o[m[1]] = m[2]; }
   const KEY = { active: 'active', activeenergy: 'active', basal: 'basal', resting: 'basal', restingenergy: 'basal', weight: 'weight', bodyfat: 'bodyFat', lean: 'lean', bmi: 'bmi' }, x = {};
+  if (Object.hasOwn(o, 'date')) x.date = String(o.date).trim();
   for (const [k, v] of Object.entries(o)) {
     const key = KEY[k.toLowerCase().replace(/[^a-z]/g, '')], n = hkNum(v); if (!key || n == null || !(n > 0)) continue;
     x[key] = n; if (key === 'weight') { const u = String(v).toLowerCase(); if (/lb|磅/.test(u)) x.weightUnit = 'lb'; else if (/kg|公斤|千克/.test(u)) x.weightUnit = 'kg'; }
   }
   return x;
 }
-function hkApply(txt, date = dstr()) { // 返回读到了哪些，给提示用
+function applyEnergy(date, x) {
+  if (x.active == null && x.basal == null) return;
+  const old = S.health[date] || {};
+  S.health[date] = { ...old, date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() };
+  S.dirty[P.health(date)] = true;
+}
+function hkApply(txt, launchDay) {
   const x = hkParse(txt), got = [];
+  // 优先用采样日期，其次用启动日期。旧版无日期结果需要确认。
+  let date = x.date ?? launchDay;
+  if (date == null) {
+    date = dstr();
+    if (!confirm(I18N.lang === 'en' ? 'No sample date. Save to ' + date + '?' : '没有采样日期，记到 ' + date + ' 吗？')) return [];
+  }
+  if (!isDay(date)) return [];
   if (x.active != null || x.basal != null) {
-    const old = S.health[date] || {};
-    S.health[date] = { ...old, date, active: x.active ?? num(old.active), basal: x.basal ?? num(old.basal), source: 'shortcut', updated: nowISO() }; S.dirty[P.health(date)] = true;
+    applyEnergy(date, x);
     if (x.active != null) got.push(`活动 ${fmt0(x.active)}`); if (x.basal != null) got.push(`静息 ${fmt0(x.basal)}`);
   }
   if (typeof bodyFromShortcut === 'function' && (x.weight != null || x.bodyFat != null)) { bodyFromShortcut(date, x); if (x.weight != null) got.push(`体重 ${trim(r2(x.weight))}${x.weightUnit ? ' ' + x.weightUnit : ''}`); if (x.bodyFat != null) got.push(`体脂率 ${trim(r2(x.bodyFat <= 1 ? x.bodyFat * 100 : x.bodyFat))}%`); }
@@ -766,7 +823,7 @@ function hkCallback() { // 快捷指令跑完，把结果带回这个页面
   try { history.replaceState(null, '', location.pathname); } catch { }
   if (st === 'cancel') return setTimeout(() => toast('没有读取：快捷指令被取消了'), 300);
   if (st === 'error') return setTimeout(() => toast('快捷指令出错：' + (q.get('errorMessage') || '看看有没有名叫“千卡账本”的快捷指令')), 300);
-  const got = hkApply(q.get('result') || '');
+  const got = hkApply(q.get('result') || '', q.get('day'));
   if (got.length) render();
   setTimeout(() => toast(got.length ? '从苹果健康读到：' + got.join('，') : '快捷指令没有带回数字。检查它最后一步是不是“停止并输出”词典'), 300);
 }
@@ -1058,10 +1115,21 @@ const ACT = {
   },
   delFood(el) { if (!confirmTap(el)) return; const f = S.foods[ui.form.food.id]; if (f) { f.del = true; f.updated = nowISO(); markDirty(P.foods); S.pending = S.pending.filter(x => x.foodId !== f.id); markDirty(P.pending); } closeSheet(); render(); toast('删掉了，已经记过的不受影响'); },
   health: sheetHealth, healthSetup: sheetHealthSetup,
-  healthPull() { if (isStandalone()) toast('读完切回来，点“粘贴”'); location.href = hkUrl(); },
+  healthPull() {
+    const day = dstr();
+    if (isStandalone()) {
+      S.local.hkDay = day; save();
+      toast('读完切回来，点“粘贴”');
+    }
+    location.href = hkUrl(day);
+  },
   async healthPaste() {
     let t = ''; try { t = await navigator.clipboard.readText(); } catch { return toast('读不到剪贴板。系统弹出“粘贴”时点允许'); }
-    const got = hkApply(t); if (!got.length) return toast('剪贴板里没有快捷指令带回的数字');
+    const day = isStandalone() ? S.local.hkDay : null;
+    if (day && day !== dstr() && !hkParse(t).date &&
+        !confirm(I18N.lang === 'en' ? 'Save to shortcut start date ' + day + '?' : '已跨日，记到快捷指令启动日 ' + day + ' 吗？')) return;
+    const got = hkApply(t, day); if (!got.length) return toast('剪贴板里没有快捷指令带回的数字');
+    delete S.local.hkDay; save();
     closeSheet(); render(); toast('从苹果健康读到：' + got.join('，'));
   },
   saveHealth() { const a = num($('#h_active').value), b = num($('#h_basal').value); S.health[ui.date] = { ...(S.health[ui.date] || {}), date: ui.date, active: a, basal: b, source: 'manual', updated: nowISO() }; markDirty(P.health(ui.date)); closeSheet(); render(); toast('记下了'); },
@@ -1107,6 +1175,7 @@ const ACT = {
 };
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return; const fn = ACT[el.dataset.act]; if (!fn) return;
+  if (['add', 'scan', 'health'].includes(el.dataset.act)) refreshDay();
   try { const r = fn(el, e); if (r && r.catch) r.catch(err => toast('出错了：' + (err?.message || err))); } catch (err) { toast('出错了：' + (err?.message || err)); throw err; }
 });
 document.addEventListener('input', e => {
@@ -1136,7 +1205,21 @@ document.addEventListener('change', async e => {
   if (el.dataset.in === 'import' && el.files[0]) { try { const d = JSON.parse(await el.files[0].text()); if (!d.logs || !d.foods) throw 0; S = Object.assign(blank(), d, { local: S.local }); for (const f of SEED) if (!S.foods[f.id]) S.foods[f.id] = f; save(); render(); toast('导入完成'); } catch { toast('这不是本应用导出的备份文件'); } }
 });
 $('#scanForm').addEventListener('submit', e => { e.preventDefault(); const c = normCode($('#scanCode').value); if (c.length < 8) return scanMsg('条码至少 8 位数字'); if (!gtinOk(c)) return scanMsg('这串数字的校验位不对，可能输错了一位，再看一眼'); scanClose(); scanDone(c); });
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { if (ghOn()) sync(); else softRender(); } });
+// “今天”跟随设备日历。正在录入的表单和手选的历史日期保持原归属。
+let lastToday = ui.date;
+function refreshDay() {
+  const today = dstr();
+  if (today === lastToday || !$('#sheet').hidden || !$('#scanner').hidden) return;
+  if (ui.date === lastToday) ui.date = today;
+  lastToday = today;
+  softRender();
+}
+setInterval(() => { if (document.visibilityState === 'visible') refreshDay(); }, 30000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') { refreshDay(); if (ghOn()) sync(); else softRender(); }
+});
+window.addEventListener('pageshow', e => { if (e.persisted) { refreshDay(); sync(); } });
+window.addEventListener('online', () => { retries = 0; sync(); });
 
 // Keep the existing Body tab compatible with the energy refactor.
 const burnOf = d => energyOf(d).burn;
